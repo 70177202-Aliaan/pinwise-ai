@@ -68,11 +68,11 @@ export function createEsdMatTexture(): THREE.CanvasTexture {
   canvas.height = 1024;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = "#080A0E";
+    ctx.fillStyle = "#060709";
     ctx.fillRect(0, 0, 1024, 1024);
 
-    // Fine architectural grid
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.028)";
+    // Subtle machined optical grid
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.026)";
     ctx.lineWidth = 1;
     for (let i = 0; i <= 1024; i += 32) {
       ctx.beginPath();
@@ -85,9 +85,9 @@ export function createEsdMatTexture(): THREE.CanvasTexture {
       ctx.stroke();
     }
 
-    // Major 128px division lines
-    ctx.strokeStyle = "rgba(0, 212, 255, 0.065)";
-    ctx.lineWidth = 1.2;
+    // Major 128px precision division lines in subtle copper
+    ctx.strokeStyle = "rgba(226, 161, 95, 0.075)";
+    ctx.lineWidth = 1.15;
     for (let i = 0; i <= 1024; i += 128) {
       ctx.beginPath();
       ctx.moveTo(i, 0);
@@ -99,8 +99,8 @@ export function createEsdMatTexture(): THREE.CanvasTexture {
       ctx.stroke();
     }
 
-    // Registration crosshairs
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
+    // Optical fiducial crosshairs
+    ctx.strokeStyle = "rgba(245, 246, 248, 0.1)";
     ctx.lineWidth = 1.2;
     for (let x = 128; x < 1024; x += 256) {
       for (let y = 128; y < 1024; y += 256) {
@@ -199,18 +199,16 @@ function createMcuPcbTexture(
     ctx.lineWidth = 3;
     ctx.strokeRect(28, 28, 968, 968);
 
-    // Authentic copper & cyan signal traces
+    // Authentic copper & titanium signal traces
     for (let i = 0; i < 18; i++) {
       const y = 140 + i * 42;
       const jog = (i % 4) * 26;
       const dir = i % 2 === 0 ? 20 : -20;
       ctx.strokeStyle =
-        i % 4 === 0
-          ? "rgba(0, 212, 255, 0.32)"
-          : i % 2 === 0
-            ? "rgba(217, 138, 78, 0.34)"
-            : "rgba(244, 246, 249, 0.12)";
-      ctx.lineWidth = i % 4 === 0 ? 3.2 : 2.2;
+        i % 3 === 0
+          ? "rgba(226, 161, 95, 0.38)"
+          : "rgba(245, 246, 248, 0.14)";
+      ctx.lineWidth = i % 3 === 0 ? 3.0 : 2.0;
       ctx.beginPath();
       ctx.moveTo(96, y);
       ctx.lineTo(240 + jog, y);
@@ -226,7 +224,7 @@ function createMcuPcbTexture(
     }
 
     // PCB copper meander RF antenna
-    ctx.strokeStyle = "#D98A4E";
+    ctx.strokeStyle = "#E2A15F";
     ctx.lineWidth = 8;
     for (let x = 360; x <= 620; x += 52) {
       ctx.beginPath();
@@ -243,21 +241,21 @@ function createMcuPcbTexture(
     for (let i = 0; i < leftLabels.length; i++) {
       const y = 178 + i * 74;
       ctx.textAlign = "left";
-      ctx.fillStyle = leftLabels[i] === "3V3" || leftLabels[i] === "5V" ? "#00D4FF" : "#E2E8F0";
+      ctx.fillStyle = leftLabels[i] === "3V3" || leftLabels[i] === "5V" ? "#E2A15F" : "#E4E7EC";
       ctx.fillText(leftLabels[i], 116, y);
       ctx.textAlign = "right";
-      ctx.fillStyle = rightLabels[i] === "TX0" || rightLabels[i] === "RX0" ? "#00D4FF" : "#E2E8F0";
+      ctx.fillStyle = rightLabels[i] === "TX0" || rightLabels[i] === "RX0" ? "#E2A15F" : "#E4E7EC";
       ctx.fillText(rightLabels[i], 908, y);
     }
 
     ctx.textAlign = "center";
-    ctx.fillStyle = "#F4F6F9";
+    ctx.fillStyle = "#F5F6F8";
     ctx.font = "700 44px monospace";
     ctx.fillText(title, 512, 650);
     ctx.fillStyle = accentHex;
     ctx.font = "500 22px monospace";
     ctx.fillText(sub, 512, 692);
-    ctx.fillStyle = "rgba(134, 142, 156, 0.85)";
+    ctx.fillStyle = "rgba(142, 149, 162, 0.85)";
     ctx.font = "500 18px monospace";
     ctx.fillText("PINWISE ENIG · REV 4.2", 512, 730);
   }
@@ -305,14 +303,14 @@ function createOledScreenTexture(energized: boolean): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = energized ? "#04080E" : "#0A0C10";
+    ctx.fillStyle = energized ? "#07090C" : "#0A0C10";
     ctx.fillRect(0, 0, 256, 128);
     if (energized) {
-      ctx.fillStyle = "#00D4FF";
+      ctx.fillStyle = "#E2A15F";
       ctx.font = "bold 15px monospace";
       ctx.fillText("PINWISE · 0x3C OK", 12, 26);
-      ctx.strokeStyle = "#10B981";
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#F5F6F8";
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       for (let x = 12; x <= 244; x += 8) {
         const y = 74 + Math.sin(x * 0.08) * 18;
@@ -320,11 +318,11 @@ function createOledScreenTexture(energized: boolean): THREE.CanvasTexture {
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
-      ctx.fillStyle = "#F4F6F9";
+      ctx.fillStyle = "#34D399";
       ctx.font = "13px monospace";
       ctx.fillText("3.30V   RAIL NOMINAL", 12, 118);
     } else {
-      ctx.fillStyle = "rgba(134, 142, 156, 0.35)";
+      ctx.fillStyle = "rgba(142, 149, 162, 0.35)";
       ctx.font = "13px monospace";
       ctx.textAlign = "center";
       ctx.fillText("SSD1306 STANDBY", 128, 70);
@@ -475,7 +473,7 @@ export function buildModularComponent(
 ): ComponentBuildHandle {
   const group = new THREE.Group();
   const statusLeds: THREE.MeshBasicMaterial[] = [];
-  let powerLedHex = 0x00d4ff;
+  let powerLedHex = 0xe2a15f;
 
   // ==================== MCUs (6) ====================
   if (
@@ -488,20 +486,20 @@ export function buildModularComponent(
   ) {
     const cfg =
       id === "stm32"
-        ? { w: 2.55, d: 3.7, pcb: 0x141821, bg: "#141821", title: "STM32F4", sub: "NUCLEO-64 · 3V3 · I2C", chip: "STM32F411", pins: 16, dual: true, led: 0x10b981 }
+        ? { w: 2.55, d: 3.7, pcb: 0x13161d, bg: "#13161d", title: "STM32F4", sub: "NUCLEO-64 · 3V3 · I2C", chip: "STM32F411", pins: 16, dual: true, led: 0x34d399 }
         : id === "arduino"
-          ? { w: 2.65, d: 3.5, pcb: 0x0c242b, bg: "#0c242b", title: "ARDUINO UNO", sub: "ATMEGA328P · 5.0V", chip: "ATMEGA328", pins: 14, dual: false, led: 0x00d4ff }
+          ? { w: 2.65, d: 3.5, pcb: 0x0d2126, bg: "#0d2126", title: "ARDUINO UNO", sub: "ATMEGA328P · 5.0V", chip: "ATMEGA328", pins: 14, dual: false, led: 0xe2a15f }
           : id === "rpi"
-            ? { w: 2.7, d: 3.9, pcb: 0x0d231a, bg: "#0d231a", title: "RPI PICO", sub: "RP2040 · 3V3 · DUAL", chip: "RP2040", pins: 18, dual: true, led: 0x10b981 }
+            ? { w: 2.7, d: 3.9, pcb: 0x0e2019, bg: "#0e2019", title: "RPI PICO", sub: "RP2040 · 3V3 · DUAL", chip: "RP2040", pins: 18, dual: true, led: 0x34d399 }
             : id === "esp8266"
-              ? { w: 1.9, d: 3.35, pcb: 0x11151d, bg: "#11151d", title: "ESP8266", sub: "NODEMCU · 3V3 · WIFI", chip: "ESP-12E", pins: 15, dual: false, led: 0x00d4ff }
+              ? { w: 1.9, d: 3.35, pcb: 0x10131a, bg: "#10131a", title: "ESP8266", sub: "NODEMCU · 3V3 · WIFI", chip: "ESP-12E", pins: 15, dual: false, led: 0xe2a15f }
               : id === "arduino_nano"
-                ? { w: 1.18, d: 2.45, pcb: 0x0e2538, bg: "#0e2538", title: "NANO V3", sub: "328P · 5V", chip: "ATMEGA328", pins: 12, dual: false, led: 0x00d4ff }
-                : { w: 2.08, d: 3.9, pcb: 0x0d1016, bg: "#0d1016", title: "ESP32-S3", sub: "3V3 · GND · TX/RX · SDA/SCL", chip: "ESP32-S3", pins: 18, dual: false, led: 0x00d4ff };
+                ? { w: 1.18, d: 2.45, pcb: 0x111c2b, bg: "#111c2b", title: "NANO V3", sub: "328P · 5V", chip: "ATMEGA328", pins: 12, dual: false, led: 0xe2a15f }
+                : { w: 2.08, d: 3.9, pcb: 0x0c0e13, bg: "#0c0e13", title: "ESP32-S3", sub: "3V3 · GND · TX/RX · SDA/SCL", chip: "ESP32-S3", pins: 18, dual: false, led: 0xe2a15f };
 
     powerLedHex = cfg.led;
     const pcbMat = new THREE.MeshStandardMaterial({ color: cfg.pcb, roughness: 0.46, metalness: 0.28 });
-    const pcbTex = createMcuPcbTexture(cfg.title, cfg.sub, cfg.bg, "#00D4FF");
+    const pcbTex = createMcuPcbTexture(cfg.title, cfg.sub, cfg.bg, "#E2A15F");
     const topMat = new THREE.MeshStandardMaterial({ map: pcbTex, roughness: 0.42, metalness: 0.22 });
 
     const substrate = new THREE.Mesh(createBeveledBox(cfg.w, 0.14, cfg.d, 0.025), pcbMat);
@@ -1093,7 +1091,7 @@ export function buildModularComponent(
     }
 
     addPinRow(group, mats, 3, 0.14, -0.95, 0.14, 0, "z");
-    return { group, statusLeds, powerLedHex: 0x00d4ff };
+    return { group, statusLeds, powerLedHex: 0xe2a15f };
   }
 
   if (id === "hc05") {
@@ -1284,7 +1282,7 @@ export function buildModularComponent(
     const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.42, 20), mats.plasticDark);
     knob.position.y = 0.68;
     group.add(knob);
-    const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.2), new THREE.MeshBasicMaterial({ color: 0x00d4ff }));
+    const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.2), new THREE.MeshBasicMaterial({ color: 0xe2a15f }));
     indicator.position.set(0, 0.9, -0.1);
     group.add(indicator);
 
@@ -1342,7 +1340,7 @@ export function buildModularComponent(
 
   const stripe = new THREE.Mesh(
     new THREE.BoxGeometry(0.06, 0.5, 0.95),
-    new THREE.MeshBasicMaterial({ color: 0x00d4ff })
+    new THREE.MeshBasicMaterial({ color: 0xe2a15f })
   );
   stripe.position.set(0.06, 0.26, 0);
   group.add(stripe);

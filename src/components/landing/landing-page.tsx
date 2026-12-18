@@ -3,13 +3,22 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowDown, ArrowRight } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUpRight } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
+import type { ComponentModelId } from "@/lib/types";
 
 const DroneCircuitScene = dynamic(
   () =>
     import("./drone-circuit-scene").then((mod) => ({
       default: mod.DroneCircuitScene,
+    })),
+  { ssr: false }
+);
+
+const HardwareBanner3D = dynamic(
+  () =>
+    import("@/components/three/hardware-banner-3d").then((mod) => ({
+      default: mod.HardwareBanner3D,
     })),
   { ssr: false }
 );
@@ -28,12 +37,57 @@ function bandOpacity(
   return 1;
 }
 
+const SHOWCASE_ASSEMBLIES: {
+  id: string;
+  label: string;
+  mcu: string;
+  peak: string;
+  bus: string;
+  guard: string;
+  summary: string;
+  components: ComponentModelId[];
+}[] = [
+  {
+    id: "rover",
+    label: "ESP32-S3 Rover",
+    mcu: "ESP32-S3",
+    peak: "842 mA",
+    bus: "PWM · Echo 3.3V",
+    guard: "1kΩ / 2kΩ Divider",
+    summary:
+      "Dual-channel L298N motor stage paired with an HC-SR04 ultrasonic array and isolated 2S LiPo rail.",
+    components: ["esp32", "hcsr04", "l298n", "lipo"],
+  },
+  {
+    id: "telemetry",
+    label: "STM32 Telemetry Node",
+    mcu: "STM32F411",
+    peak: "136 mA",
+    bus: "I2C 0x76 / 0x3C",
+    guard: "3.3V LDO Strict",
+    summary:
+      "Barometric pressure acquisition over I2C with an SSD1306 telemetry OLED and ST-LINK UART trace.",
+    components: ["stm32", "bmp280", "oled", "breadboard"],
+  },
+  {
+    id: "arm",
+    label: "Servo Arm",
+    mcu: "Arduino Uno",
+    peak: "1,480 mA",
+    bus: "4× 50Hz PWM",
+    guard: "External 5V Buck",
+    summary:
+      "Multi-axis actuator rig with high-current buck regulation separated cleanly from MCU logic.",
+    components: ["arduino", "servo", "buck_5v", "potentiometer"],
+  },
+];
+
 const CAPABILITIES = [
   {
     index: "01",
-    title: "Idea-to-Circuit Architect",
+    title: "Pre-Build Circuit Architect",
     description:
-      "Type any plain project idea. PinWise auto-picks the best MCU, audits 5V/3.3V hazards, maps the breadboard SVG, and exports .ino, .csv, and .png.",
+      "Describe any robot or embedded device in plain language. PinWise selects the ideal MCU, audits voltage hazards, maps the breadboard SVG, and exports firmware and BOM files.",
     cta: "Open Architect",
     href: "/studio?tab=architect",
   },
@@ -41,41 +95,38 @@ const CAPABILITIES = [
     index: "02",
     title: "Interactive 3D Bench & 32-Part Library",
     description:
-      "Step-by-step 3D wiring, click-to-wire pin connections, instant Magic Smoke checks, and virtual power-on testing.",
+      "Inspect 32 procedural hardware modules, follow guided wire assemblies, click pins to wire live, and run deterministic pre-power safety checks.",
     cta: "Open 3D Bench",
     href: "/studio?tab=bench3d",
   },
   {
     index: "03",
-    title: "Live Bench Co-Pilot",
+    title: "Live Bench Optical & UART Console",
     description:
-      "Single-click webcam board inspection, hands-free voice guidance, Chrome Web Serial UART logs, and built-in Fault Simulator.",
+      "Capture single board snapshots on demand, stream USB UART telemetry via Chrome Web Serial, and reproduce hardware faults with built-in presets.",
     cta: "Open Live Bench",
     href: "/studio?tab=live",
   },
   {
     index: "04",
-    title: "Instructor Sign-Off & Viva Check",
+    title: "Instructor Sign-Off & Viva Dossier",
     description:
-      "Automated 3-question circuit viva, Lab Readiness Score, and formal white-paper PDF report export.",
+      "Verify comprehension with an automated 3-question circuit viva, compute a 0–100 lab readiness score, and export a white-paper PDF dossier.",
     cta: "Open Sign-Off",
     href: "/studio?tab=signoff",
   },
 ] as const;
 
-const METRICS = [
-  { value: "32 3D Parts", detail: "MCUs · Sensors · Drivers · Power" },
-  { value: "5 Zero-API Presets", detail: "Instant blueprints · Local cache" },
-  { value: "Web Serial Native", detail: "Direct USB UART in Chrome" },
-  { value: "Zero Model Training", detail: "Deterministic + Structured AI" },
-] as const;
-
 export function LandingPage() {
   const stageRef = useRef<HTMLDivElement>(null);
+  const bannerSectionRef = useRef<HTMLDivElement>(null);
   const scrollProgressRef = useRef(0);
-  const [sceneActive, setSceneActive] = useState(true);
 
-  // Direct DOM refs updated inside the single 3D rAF loop (ZERO React re-renders during scroll!)
+  // Strictly one active WebGL context at a time: drone stage vs below-the-fold 3D banner
+  const [droneVisible, setDroneVisible] = useState(true);
+  const [bannerVisible, setBannerVisible] = useState(false);
+  const [activeShowcaseId, setActiveShowcaseId] = useState("rover");
+
   const beat1Ref = useRef<HTMLDivElement>(null);
   const beat2Ref = useRef<HTMLDivElement>(null);
   const beat3Ref = useRef<HTMLDivElement>(null);
@@ -83,6 +134,10 @@ export function LandingPage() {
   const progressPctRef = useRef<HTMLSpanElement>(null);
   const scrollHintRef = useRef<HTMLDivElement>(null);
   const lastPctTextRef = useRef<number>(-1);
+
+  const activeShowcase =
+    SHOWCASE_ASSEMBLIES.find((a) => a.id === activeShowcaseId) ??
+    SHOWCASE_ASSEMBLIES[0];
 
   const handleFrameProgress = useCallback((sp: number) => {
     const b1 = sp < 0.22 ? 1 : Math.max(0, 1 - (sp - 0.22) / 0.1);
@@ -130,17 +185,28 @@ export function LandingPage() {
 
   useEffect(() => {
     const stage = stageRef.current;
+    const bannerEl = bannerSectionRef.current;
     if (!stage) return;
 
-    const io = new IntersectionObserver(
+    const ioStage = new IntersectionObserver(
       (entries) => {
-        setSceneActive(entries[0]?.isIntersecting ?? true);
+        setDroneVisible(entries[0]?.isIntersecting ?? false);
       },
       { threshold: 0.01 }
     );
-    io.observe(stage);
+    ioStage.observe(stage);
 
-    // Cache layout metrics on mount/resize to avoid forced synchronous reflow on every scroll tick
+    let ioBanner: IntersectionObserver | null = null;
+    if (bannerEl) {
+      ioBanner = new IntersectionObserver(
+        (entries) => {
+          setBannerVisible(entries[0]?.isIntersecting ?? false);
+        },
+        { threshold: 0.05 }
+      );
+      ioBanner.observe(bannerEl);
+    }
+
     let stageTop = 0;
     let maxTravel = 1;
 
@@ -148,7 +214,10 @@ export function LandingPage() {
       const rect = stage.getBoundingClientRect();
       stageTop = rect.top + window.scrollY;
       maxTravel = Math.max(1, stage.offsetHeight - window.innerHeight);
-      const raw = Math.max(0, Math.min(1, (window.scrollY - stageTop) / maxTravel));
+      const raw = Math.max(
+        0,
+        Math.min(1, (window.scrollY - stageTop) / maxTravel)
+      );
       scrollProgressRef.current = raw;
     };
 
@@ -164,37 +233,40 @@ export function LandingPage() {
     window.addEventListener("resize", measure, { passive: true });
 
     return () => {
-      io.disconnect();
+      ioStage.disconnect();
+      ioBanner?.disconnect();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", measure);
     };
   }, [handleFrameProgress]);
 
+  const showBannerCanvas = bannerVisible && !droneVisible;
+
   return (
-    <div className="min-h-screen bg-[#07080A] text-[#F4F6F9]">
-      {/* Minimal Sticky Top Navigation (GPU promoted, no expensive full-canvas blur readback) */}
-      <header className="fixed inset-x-0 top-0 z-50 h-14 border-b border-white/[0.06] bg-[#07080A]/92 [transform:translateZ(0)]">
+    <div className="min-h-screen bg-[#060709] text-[#F5F6F8]">
+      {/* Minimal Floating Header (h-14) */}
+      <header className="fixed inset-x-0 top-0 z-50 h-14 border-b border-white/[0.07] bg-[#060709]/92 [transform:translateZ(0)]">
         <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-6">
           <Link href="/" className="flex items-center">
-            <BrandLogo size={24} className="text-[#F4F6F9]" />
+            <BrandLogo size={23} className="text-[#F5F6F8]" />
           </Link>
 
-          <nav className="hidden items-center gap-8 text-[13px] text-[#868E9C] md:flex">
+          <nav className="hidden items-center gap-8 text-[13px] font-medium text-[#8E95A2] md:flex">
             <a
-              href="#workflow"
-              className="transition-colors hover:text-[#F4F6F9]"
+              href="#architecture"
+              className="transition-colors hover:text-[#F5F6F8]"
             >
-              Workflow
+              Architecture
             </a>
             <a
-              href="#hardware-stage"
-              className="transition-colors hover:text-[#F4F6F9]"
+              href="#hardware-showcase"
+              className="transition-colors hover:text-[#F5F6F8]"
             >
               3D Hardware
             </a>
             <a
               href="#lab-portal"
-              className="transition-colors hover:text-[#F4F6F9]"
+              className="transition-colors hover:text-[#F5F6F8]"
             >
               Lab Portal
             </a>
@@ -202,37 +274,39 @@ export function LandingPage() {
 
           <Link href="/studio" className="btn-primary">
             Launch Studio
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
           </Link>
         </div>
       </header>
 
-      {/* Pinned 3D Drone-Shot Scroll Stage */}
+      {/* SECTION 1: 340vh Pinned 3D Drone Flyover */}
       <section
         id="hardware-stage"
         ref={stageRef}
-        className="relative h-[360vh] w-full"
+        className="relative h-[340vh] w-full"
       >
         <div
-          className="sticky top-0 h-screen w-full overflow-hidden bg-[#07080A]"
+          className="sticky top-0 h-screen w-full overflow-hidden bg-[#060709]"
           style={{ contain: "layout style paint" }}
         >
-          <DroneCircuitScene
-            scrollProgressRef={scrollProgressRef}
-            active={sceneActive}
-            onFrameProgress={handleFrameProgress}
-          />
+          {droneVisible && (
+            <DroneCircuitScene
+              scrollProgressRef={scrollProgressRef}
+              active={droneVisible}
+              onFrameProgress={handleFrameProgress}
+            />
+          )}
 
-          {/* Subtle directional vignette strictly for typography contrast */}
+          {/* Directional studio gradient strictly for editorial contrast */}
           <div
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                "linear-gradient(90deg, rgba(7,8,10,0.72) 0%, rgba(7,8,10,0.22) 48%, rgba(7,8,10,0.52) 100%)",
+                "linear-gradient(90deg, rgba(6,7,9,0.78) 0%, rgba(6,7,9,0.26) 46%, rgba(6,7,9,0.52) 100%)",
             }}
           />
 
-          {/* BEAT 1 (0.00 - 0.30): Unobstructed Hero */}
+          {/* Beat 1: Establishing Aerial Drone Shot + Hero Display */}
           <div
             ref={beat1Ref}
             className="absolute inset-0 flex items-center will-change-[transform,opacity]"
@@ -240,87 +314,89 @@ export function LandingPage() {
           >
             <div className="mx-auto w-full max-w-7xl px-6">
               <div className="max-w-2xl">
-                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#00D4FF]">
-                  Hardware Intelligence Platform
+                <p className="inline-flex items-center gap-2 text-[13px] font-medium text-[#8E95A2]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#E2A15F]" />
+                  Robotics &amp; Embedded Lab Workstation
                 </p>
-                <h1 className="mt-4 text-[clamp(40px,5.5vw,76px)] font-semibold leading-[1.02] tracking-[-0.035em] text-[#F4F6F9]">
-                  Design, Wire, and Debug Hardware Before Power-On.
+                <h1 className="font-display mt-4 text-[clamp(42px,5.8vw,82px)] font-semibold leading-[0.98] text-[#F5F6F8]">
+                  Engineer Hardware Before Power-On.
                 </h1>
-                <p className="mt-5 max-w-xl text-[16px] leading-relaxed text-[#A3ABB8]">
-                  Audit 5V/3.3V logic hazards, assemble circuits in 3D, and debug
-                  live boards over webcam and USB serial from one studio.
+                <p className="mt-5 max-w-lg text-[16px] leading-relaxed text-[#8E95A2]">
+                  Audit voltage logic hazards, assemble circuits across 32
+                  procedural 3D parts, and inspect live boards over USB serial
+                  from one precision studio.
                 </p>
                 <div className="mt-8 flex flex-wrap items-center gap-3">
                   <Link href="/studio" className="btn-primary">
                     Launch Studio
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
                   </Link>
                   <Link href="/studio?tab=bench3d" className="btn-secondary">
-                    Explore 3D Bench
+                    Inspect 3D Bench
                   </Link>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* BEAT 2 (0.30 - 0.65): Low Drone Flyover — Minimal Left Callout */}
+          {/* Beat 2: Low Copper-Trace Flyover */}
           <div
             ref={beat2Ref}
             className="pointer-events-none absolute inset-0 flex items-center will-change-[transform,opacity]"
             style={{ opacity: 0, transform: "translate3d(0, 16px, 0)" }}
           >
             <div className="mx-auto w-full max-w-7xl px-6">
-              <div className="max-w-md border-l border-[#00D4FF]/60 pl-5">
-                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#00D4FF]">
-                  01 / Pre-Build Safety &amp; Circuit Mapping
+              <div className="max-w-md border-l border-[#E2A15F]/65 pl-5">
+                <p className="text-[12.5px] font-medium text-[#E2A15F]">
+                  01 · Automated Safety &amp; Circuit Architecture
                 </p>
-                <h2 className="mt-2.5 text-[clamp(26px,3vw,38px)] font-semibold leading-[1.12] tracking-[-0.03em] text-[#F4F6F9]">
-                  Catch lethal voltage traps before a single lead is plugged in.
+                <h2 className="font-display mt-2.5 text-[clamp(28px,3.2vw,42px)] font-semibold leading-[1.08] text-[#F5F6F8]">
+                  Catch lethal voltage mismatches before power touches silicon.
                 </h2>
-                <p className="mt-3 text-[14px] leading-relaxed text-[#A3ABB8]">
-                  Automatic MCU selection, conflict-free pin matrices, and
-                  exportable SVG breadboard wiring maps.
+                <p className="mt-3 text-[14px] leading-relaxed text-[#8E95A2]">
+                  Automatic MCU selection, verified pinout matrices, and
+                  exportable breadboard diagrams built for real lab benches.
                 </p>
               </div>
             </div>
           </div>
 
-          {/* BEAT 3 (0.65 - 1.00): Orbit Close-Up — Minimal Right Callout */}
+          {/* Beat 3: Close-Up Robotic Sensor Orbit */}
           <div
             ref={beat3Ref}
             className="pointer-events-none absolute inset-0 flex items-center will-change-[transform,opacity]"
             style={{ opacity: 0, transform: "translate3d(0, 16px, 0)" }}
           >
             <div className="mx-auto flex w-full max-w-7xl justify-end px-6">
-              <div className="max-w-md border-l border-[#00D4FF]/60 pl-5">
-                <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#00D4FF]">
-                  02 / Interactive 3D Assembly &amp; Live Bench AI
+              <div className="max-w-md border-l border-[#E2A15F]/65 pl-5">
+                <p className="text-[12.5px] font-medium text-[#E2A15F]">
+                  02 · Interactive 3D Assembly &amp; Live Bench Telemetry
                 </p>
-                <h2 className="mt-2.5 text-[clamp(26px,3vw,38px)] font-semibold leading-[1.12] tracking-[-0.03em] text-[#F4F6F9]">
-                  Wire 32 components in 3D, then inspect live hardware over UART.
+                <h2 className="font-display mt-2.5 text-[clamp(28px,3.2vw,42px)] font-semibold leading-[1.08] text-[#F5F6F8]">
+                  Wire in 3D, energize safely, and trace UART logs live.
                 </h2>
-                <p className="mt-3 text-[14px] leading-relaxed text-[#A3ABB8]">
-                  Deterministic click-to-wire checks, virtual power testing,
-                  Chrome Web Serial logs, and instant instructor sign-off.
+                <p className="mt-3 text-[14px] leading-relaxed text-[#8E95A2]">
+                  Deterministic click-to-wire checks, virtual power gatekeeping,
+                  Chrome Web Serial diagnostics, and formal instructor sign-off.
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Bottom scroll cue & GPU-composited scaleX hairline progress bar */}
+          {/* Minimal Copper Scroll Progress & Cue */}
           <div className="pointer-events-none absolute inset-x-0 bottom-7 z-10">
             <div className="mx-auto flex max-w-7xl items-center justify-between px-6">
               <div className="flex items-center gap-3">
-                <div className="h-[2px] w-28 overflow-hidden bg-white/10">
+                <div className="h-[1.5px] w-28 overflow-hidden bg-white/10">
                   <div
                     ref={progressBarRef}
-                    className="h-full w-full origin-left bg-[#00D4FF] will-change-transform"
+                    className="h-full w-full origin-left bg-[#E2A15F] will-change-transform"
                     style={{ transform: "scaleX(0)" }}
                   />
                 </div>
                 <span
                   ref={progressPctRef}
-                  className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#868E9C] tabular"
+                  className="font-mono text-[11px] text-[#8E95A2] tabular"
                 >
                   00%
                 </span>
@@ -328,42 +404,162 @@ export function LandingPage() {
 
               <div
                 ref={scrollHintRef}
-                className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[#868E9C] transition-opacity duration-200"
+                className="flex items-center gap-2 text-[12px] text-[#8E95A2] transition-opacity duration-200"
                 style={{ opacity: 1 }}
               >
                 <span>Scroll to fly through</span>
-                <ArrowDown className="h-3.5 w-3.5 text-[#00D4FF]" />
+                <ArrowDown className="h-3.5 w-3.5 text-[#E2A15F]" strokeWidth={1.5} />
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Below-the-Fold Editorial Feature Showcase */}
-      <main className="relative z-10 border-t border-white/[0.08] bg-[#07080A]">
-        {/* Section 1: 4 Core Capabilities (2x2 Hairline Bento Grid) */}
-        <section id="workflow" className="mx-auto max-w-7xl px-6 py-24">
+      {/* SECTION 2: Interactive 3D Hardware Showcase Banner + 2x2 Architectural Grid */}
+      <main className="relative z-10 border-t border-white/[0.07] bg-[#060709]">
+        {/* Panoramic Machined-Titanium 3D Showcase Banner */}
+        <section
+          id="hardware-showcase"
+          ref={bannerSectionRef}
+          className="mx-auto max-w-7xl px-6 pt-24 pb-16"
+        >
+          <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+            <div>
+              <p className="text-[13px] font-medium text-[#E2A15F]">
+                Interactive 3D Hardware
+              </p>
+              <h2 className="font-display mt-2 text-[clamp(28px,3.4vw,44px)] font-semibold leading-[1.06] text-[#F5F6F8]">
+                Inspect reference assemblies in real time.
+              </h2>
+            </div>
+
+            {/* Quick Assembly Switcher Pills */}
+            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#0C0E12] p-1">
+              {SHOWCASE_ASSEMBLIES.map((item) => {
+                const active = item.id === activeShowcase.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveShowcaseId(item.id)}
+                    className={`cursor-pointer rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
+                      active
+                        ? "bg-[#12151B] text-[#F5F6F8] border border-white/[0.12]"
+                        : "border border-transparent text-[#8E95A2] hover:text-[#F5F6F8]"
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Panoramic 3D Stage */}
+          <div className="machined relative mt-7 h-[340px] w-full overflow-hidden">
+            {showBannerCanvas ? (
+              <HardwareBanner3D
+                components={activeShowcase.components}
+                active={showBannerCanvas}
+                cameraOffset={[0.1, 3.6, 5.2]}
+              />
+            ) : (
+              <div
+                className="absolute inset-0"
+                style={{
+                  backgroundColor: "#0A0C10",
+                  backgroundImage:
+                    "linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px)",
+                  backgroundSize: "36px 36px",
+                }}
+              />
+            )}
+
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  "linear-gradient(90deg, rgba(10,12,16,0.92) 0%, rgba(10,12,16,0.45) 42%, rgba(10,12,16,0.05) 75%)",
+              }}
+            />
+
+            {/* Left Editorial Callout Overlay */}
+            <div className="pointer-events-none absolute inset-y-0 left-0 flex max-w-md flex-col justify-between p-7">
+              <div>
+                <p className="inline-flex items-center gap-2 text-[12px] font-medium text-[#8E95A2]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#34D399]" />
+                  Drag horizontally to inspect · Reference assembly
+                </p>
+                <h3 className="font-display mt-3 text-[26px] font-semibold leading-tight text-[#F5F6F8]">
+                  {activeShowcase.label}
+                </h3>
+                <p className="mt-2.5 text-[13.5px] leading-relaxed text-[#8E95A2]">
+                  {activeShowcase.summary}
+                </p>
+              </div>
+
+              <div className="pointer-events-auto">
+                <Link
+                  href="/studio?tab=bench3d"
+                  className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#F5F6F8] transition-colors hover:text-[#E2A15F]"
+                >
+                  Open full 3D Studio
+                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          {/* Hairline Engineering Spec Strip */}
+          <div className="grid grid-cols-2 border-b border-l border-r border-white/[0.07] bg-[#0C0E12] sm:grid-cols-4">
+            {[
+              { label: "Target MCU", value: activeShowcase.mcu },
+              { label: "Peak Load", value: activeShowcase.peak },
+              { label: "Primary Bus", value: activeShowcase.bus },
+              { label: "Safety Guard", value: activeShowcase.guard },
+            ].map((spec, idx) => (
+              <div
+                key={spec.label}
+                className={`px-5 py-3.5 ${idx > 0 ? "border-l border-white/[0.07]" : ""}`}
+              >
+                <span className="block text-[11.5px] text-[#525866]">
+                  {spec.label}
+                </span>
+                <span className="mt-1 block font-mono text-[13px] font-medium text-[#F5F6F8] tabular">
+                  {spec.value}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Clean 2x2 Architectural Hairline Feature Grid (Zero Boxy Cards) */}
+        <section id="architecture" className="mx-auto max-w-7xl px-6 py-20">
           <div className="max-w-xl">
-            <p className="label-mono">Core Workflow</p>
-            <h2 className="mt-3 text-[clamp(28px,3.4vw,44px)] font-semibold leading-[1.08] tracking-[-0.03em] text-[#F4F6F9]">
-              Four engineering modules. One unobstructed studio.
+            <p className="text-[13px] font-medium text-[#E2A15F]">
+              Studio Architecture
+            </p>
+            <h2 className="font-display mt-2 text-[clamp(28px,3.4vw,44px)] font-semibold leading-[1.06] text-[#F5F6F8]">
+              Four precision workspaces. Zero visual noise.
             </h2>
           </div>
 
-          <div className="mt-12 grid grid-cols-1 border-l border-t border-white/[0.08] md:grid-cols-2">
-            {CAPABILITIES.map((cap) => (
+          <div className="mt-12 grid grid-cols-1 border-t border-white/[0.07] md:grid-cols-2">
+            {CAPABILITIES.map((cap, idx) => (
               <div
                 key={cap.index}
-                className="flex flex-col justify-between border-b border-r border-white/[0.08] bg-[#0E1015]/55 p-8 transition-colors hover:bg-[#0E1015]"
+                className={`flex flex-col justify-between border-b border-white/[0.07] p-10 transition-colors hover:bg-[#0C0E12] ${
+                  idx % 2 === 1 ? "md:border-l" : ""
+                }`}
               >
                 <div>
-                  <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#00D4FF]">
-                    {cap.index} · Module
-                  </p>
-                  <h3 className="mt-3 text-[20px] font-semibold tracking-[-0.02em] text-[#F4F6F9]">
+                  <span className="font-mono text-[12px] text-[#E2A15F]">
+                    {cap.index}
+                  </span>
+                  <h3 className="font-display mt-3 text-[22px] font-semibold text-[#F5F6F8]">
                     {cap.title}
                   </h3>
-                  <p className="mt-3 text-[14px] leading-relaxed text-[#868E9C]">
+                  <p className="mt-3 text-[14.5px] leading-relaxed text-[#8E95A2]">
                     {cap.description}
                   </p>
                 </div>
@@ -371,10 +567,10 @@ export function LandingPage() {
                 <div className="mt-8">
                   <Link
                     href={cap.href}
-                    className="inline-flex items-center gap-2 text-[13px] font-medium text-[#F4F6F9] transition-colors hover:text-[#00D4FF]"
+                    className="inline-flex items-center gap-2 text-[13px] font-medium text-[#F5F6F8] transition-colors hover:text-[#E2A15F]"
                   >
                     {cap.cta}
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </Link>
                 </div>
               </div>
@@ -382,70 +578,69 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Section 2: Compact Architecture Strip & Final CTA */}
+        {/* Minimal Swiss Hardware Footer & Final CTA */}
         <section
           id="lab-portal"
-          className="border-t border-white/[0.08] bg-[#090A0D]"
+          className="border-t border-white/[0.07] bg-[#090B0E]"
         >
           <div className="mx-auto max-w-7xl px-6 py-16">
-            <div className="grid grid-cols-2 gap-6 border-b border-white/[0.08] pb-14 lg:grid-cols-4">
-              {METRICS.map((m) => (
-                <div key={m.value}>
-                  <p className="font-mono text-[16px] font-medium tracking-[-0.01em] text-[#F4F6F9] tabular">
-                    {m.value}
-                  </p>
-                  <p className="mt-1.5 text-[12px] text-[#868E9C]">
-                    {m.detail}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex flex-col items-start justify-between gap-6 pt-14 sm:flex-row sm:items-center">
+            <div className="flex flex-col items-start justify-between gap-6 border-b border-white/[0.07] pb-14 sm:flex-row sm:items-center">
               <div>
-                <h2 className="text-[clamp(22px,2.4vw,30px)] font-semibold tracking-[-0.025em] text-[#F4F6F9]">
-                  Ready to verify your next build?
+                <h2 className="font-display text-[clamp(24px,2.8vw,34px)] font-semibold text-[#F5F6F8]">
+                  Verify your next build before power-on.
                 </h2>
-                <p className="mt-1.5 text-[14px] text-[#868E9C]">
-                  Start immediately with 5 pre-baked hardware blueprints — zero
-                  API key required.
+                <p className="mt-2 font-mono text-[12px] text-[#8E95A2]">
+                  32 3D Models · Zero-API Presets · Web Serial Native · Instant
+                  PDF Dossier
                 </p>
               </div>
               <Link href="/studio" className="btn-primary">
                 Launch PinWise Studio
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
               </Link>
             </div>
+
+            <footer className="flex flex-col items-start justify-between gap-4 pt-8 text-[12.5px] text-[#525866] sm:flex-row sm:items-center">
+              <div className="flex items-center gap-2.5">
+                <BrandLogo
+                  size={18}
+                  className="text-[#F5F6F8]"
+                  wordmarkClassName="font-display text-[13.5px] font-semibold text-[#F5F6F8]"
+                />
+                <span className="text-white/15">·</span>
+                <span className="text-[#8E95A2]">
+                  Hardware Intelligence &amp; Robotics Lab Platform
+                </span>
+              </div>
+              <div className="flex items-center gap-6 text-[12.5px] text-[#8E95A2]">
+                <Link
+                  href="/studio?tab=architect"
+                  className="transition-colors hover:text-[#F5F6F8]"
+                >
+                  Architect
+                </Link>
+                <Link
+                  href="/studio?tab=bench3d"
+                  className="transition-colors hover:text-[#F5F6F8]"
+                >
+                  3D Bench
+                </Link>
+                <Link
+                  href="/studio?tab=live"
+                  className="transition-colors hover:text-[#F5F6F8]"
+                >
+                  Live Bench
+                </Link>
+                <Link
+                  href="/studio?tab=signoff"
+                  className="transition-colors hover:text-[#F5F6F8]"
+                >
+                  Sign-Off
+                </Link>
+              </div>
+            </footer>
           </div>
         </section>
-
-        <footer className="border-t border-white/[0.06] bg-[#07080A]">
-          <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-3 px-6 py-6 text-[12px] text-[#868E9C] sm:flex-row sm:items-center">
-            <div className="flex items-center gap-2">
-              <BrandLogo
-                size={18}
-                className="text-[#F4F6F9]"
-                wordmarkClassName="text-[13px] font-medium text-[#F4F6F9]"
-              />
-              <span className="text-white/20">·</span>
-              <span>Robotics &amp; Embedded Lab Assistant</span>
-            </div>
-            <div className="flex items-center gap-5 font-mono text-[11px]">
-              <Link href="/studio?tab=architect" className="hover:text-[#F4F6F9]">
-                Architect
-              </Link>
-              <Link href="/studio?tab=bench3d" className="hover:text-[#F4F6F9]">
-                3D Bench
-              </Link>
-              <Link href="/studio?tab=live" className="hover:text-[#F4F6F9]">
-                Live Bench
-              </Link>
-              <Link href="/studio?tab=signoff" className="hover:text-[#F4F6F9]">
-                Sign-Off
-              </Link>
-            </div>
-          </div>
-        </footer>
       </main>
     </div>
   );

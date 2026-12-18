@@ -1,11 +1,22 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import {
+  JetBrains_Mono,
+  Plus_Jakarta_Sans,
+  Space_Grotesk,
+} from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-inter",
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-sans",
   display: "swap",
 });
 
@@ -23,15 +34,15 @@ export const metadata: Metadata = {
     template: "%s | PinWise",
   },
   description:
-    "Design, wire, and debug embedded electronics and robotics before power-on. Pre-build safety auditing, 32-part interactive 3D bench, Chrome Web Serial live debugging, and instructor sign-off.",
+    "Engineer, wire, and verify embedded electronics and robotics before power-on. Pre-build safety auditing, 32-part interactive 3D studio, Web Serial diagnostics, and instructor sign-off.",
   applicationName: "PinWise",
   openGraph: {
     type: "website",
     url: "https://pinwise-ai.vercel.app",
     siteName: "PinWise",
-    title: "PinWise — Design, Wire & Debug Hardware Before Power-On",
+    title: "PinWise — Engineer Hardware Before Power-On",
     description:
-      "Pre-build Magic Smoke safety auditing, 32-part interactive 3D workbench, Web Serial live debugging, and instructor sign-off for robotics & embedded labs.",
+      "Pre-build safety auditing, 32-part interactive 3D studio, Web Serial live debugging, and instructor sign-off for robotics and embedded labs.",
     images: [
       {
         url: "/og-banner.jpg",
@@ -39,15 +50,15 @@ export const metadata: Metadata = {
         width: 1200,
         height: 630,
         type: "image/jpeg",
-        alt: "PinWise — Hardware Intelligence Platform: Design, Wire & Debug Hardware Before Power-On",
+        alt: "PinWise — Hardware Intelligence Platform",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "PinWise — Design, Wire & Debug Hardware Before Power-On",
+    title: "PinWise — Engineer Hardware Before Power-On",
     description:
-      "Pre-build Magic Smoke safety auditing, 32-part interactive 3D workbench, Web Serial live debugging, and instructor sign-off.",
+      "Pre-build safety auditing, 32-part interactive 3D studio, Web Serial live debugging, and instructor sign-off.",
     images: [
       {
         url: "/og-banner.jpg",
@@ -65,9 +76,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetBrainsMono.variable} antialiased`}
+      className={`${spaceGrotesk.variable} ${plusJakartaSans.variable} ${jetBrainsMono.variable} antialiased`}
     >
-      <body className="min-h-screen bg-[#07080A] text-[#F4F6F9] selection:bg-[#00D4FF]/25 selection:text-[#F4F6F9]">
+      <body className="min-h-screen bg-[#060709] text-[#F5F6F8] selection:bg-[#E2A15F]/25 selection:text-[#F5F6F8]">
         {children}
       </body>
     </html>

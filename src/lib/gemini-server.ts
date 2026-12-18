@@ -124,10 +124,17 @@ export function isModelNotFoundError(err: unknown): boolean {
   );
 }
 
-/**
- * Returns true for any transient error (429, 500, 503, UNAVAILABLE, RESOURCE_EXHAUSTED,
- * "high demand", overloaded) or unavailable model ID so the next fallback model is tried immediately.
- */
+export function isThinkingConfigUnsupportedError(err: unknown): boolean {
+  const { lowerText } = getErrorCodeAndText(err);
+  return (
+    lowerText.includes("thinking") &&
+    (lowerText.includes("not supported") ||
+      lowerText.includes("unknown name") ||
+      lowerText.includes("invalid argument") ||
+      lowerText.includes("400"))
+  );
+}
+
 export function shouldRetryWithFallbackModel(err: unknown): boolean {
   return (
     isQuotaOrRateLimitError(err) ||
@@ -150,17 +157,17 @@ export function isAuthKeyError(err: unknown): boolean {
 
 /**
  * Converts any Gemini SDK or network error into a clean, human-readable message
- * (never exposes raw JSON error payloads to the client).
+ * (never exposes raw JSON error strings to the client).
  */
 export function formatHumanGeminiError(
   err: unknown,
-  contextLabel = "AI request"
+  contextLabel = "request"
 ): { message: string; status: number } {
   if (isAuthKeyError(err)) {
     return {
       status: 401,
       message:
-        "Your Gemini API key appears invalid or lacks permission. Verify GEMINI_API_KEY or update your personal key in the top-bar API settings.",
+        "The configured Gemini API key was rejected. Verify GEMINI_API_KEY or update your personal key in API settings.",
     };
   }
 
@@ -168,7 +175,7 @@ export function formatHumanGeminiError(
     return {
       status: 429,
       message:
-        "Free Gemini API quota was reached across all fallback models. Wait a minute, explore the 5 instant zero-API presets, or add your own free Google AI Studio key in API settings.",
+        "Gemini rate limits were reached across all fallback models. Wait a moment, try a preset, or add a personal Google AI Studio key in API settings.",
     };
   }
 
@@ -176,7 +183,7 @@ export function formatHumanGeminiError(
     return {
       status: 503,
       message:
-        "All free Gemini models are temporarily busy. Please try again in a few seconds, or explore one of the 5 instant zero-API presets.",
+        "All free Gemini models are temporarily busy. Please try again in a few seconds, or load one of the built-in presets.",
     };
   }
 
@@ -184,7 +191,7 @@ export function formatHumanGeminiError(
     return {
       status: 503,
       message:
-        "Configured Gemini models are currently unavailable for this API key. Check GEMINI_ARCHITECT_MODEL / GEMINI_LIVE_MODEL or retry shortly.",
+        "The configured Gemini model is unavailable for this API key. Check GEMINI_ARCHITECT_MODEL or retry shortly.",
     };
   }
 
@@ -202,7 +209,7 @@ export function formatHumanGeminiError(
 
   return {
     status: 503,
-    message: `Could not complete the ${contextLabel} right now due to a temporary Gemini service issue. Please try again shortly.`,
+    message: `Could not complete the ${contextLabel} due to a temporary model outage. Please retry in a few seconds.`,
   };
 }
 
@@ -226,6 +233,8 @@ export interface GeminiJsonCallOptions {
     | { inlineData: { mimeType: string; data: string } }
   >;
   temperature?: number;
+  maxOutputTokens?: number;
+  perAttemptTimeoutMs?: number;
   contextLabel?: string;
 }
 
@@ -235,9 +244,29 @@ export interface GeminiJsonCallResult {
   usedFallback: boolean;
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`Model ${label} timed out after ${Math.round(ms / 1000)}s`));
+    }, ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 /**
- * Ordered model fallback + multi-key rotation across transient errors
- * (HTTP 429, 500, 503, UNAVAILABLE, RESOURCE_EXHAUSTED, "high demand", overloaded, or 404).
+ * Fast, resilient multi-model auto-fallback + multi-key rotation.
+ * - Disables slow thinking tokens (`thinkingBudget: 0`) on 2.5 models for 3–6s JSON latency
+ * - Enforces a strict per-attempt timeout (default 18s) so no model can stall for 2 minutes
+ * - Immediately fails over on 429, 500, 502, 503, 504, 404, UNAVAILABLE, high demand, overloaded, or timeout
  */
 export async function generateStructuredJson(
   opts: GeminiJsonCallOptions
@@ -245,6 +274,7 @@ export async function generateStructuredJson(
   const modelsToTry = Array.from(
     new Set(opts.models.map((m) => m.trim()).filter(Boolean))
   );
+  const timeoutMs = opts.perAttemptTimeoutMs ?? 18_000;
 
   let lastError: unknown = null;
 
@@ -254,20 +284,43 @@ export async function generateStructuredJson(
     let shouldTryNextModel = false;
 
     for (let kIdx = 0; kIdx < opts.keys.length; kIdx++) {
-      // Rotate starting key across fallback models when multiple keys are configured
       const apiKey = opts.keys[(mIdx + kIdx) % opts.keys.length];
-      try {
+
+      const runOnce = async (disableThinking: boolean) => {
         const ai = opts.createClient(apiKey);
-        const response = await ai.models.generateContent({
-          model,
-          contents: [{ role: "user", parts: opts.parts }],
-          config: {
-            systemInstruction: opts.systemInstruction,
-            responseMimeType: "application/json",
-            responseSchema: opts.responseSchema,
-            temperature: opts.temperature ?? 0.2,
-          },
-        });
+        const config: Record<string, unknown> = {
+          systemInstruction: opts.systemInstruction,
+          responseMimeType: "application/json",
+          responseSchema: opts.responseSchema,
+          temperature: opts.temperature ?? 0.2,
+          maxOutputTokens: opts.maxOutputTokens ?? 4096,
+        };
+        if (disableThinking && model.includes("2.5")) {
+          config.thinkingConfig = { thinkingBudget: 0 };
+        }
+        return withTimeout(
+          ai.models.generateContent({
+            model,
+            contents: [{ role: "user", parts: opts.parts }],
+            config,
+          }),
+          timeoutMs,
+          model
+        );
+      };
+
+      try {
+        let response;
+        try {
+          response = await runOnce(true);
+        } catch (innerErr) {
+          if (isThinkingConfigUnsupportedError(innerErr)) {
+            response = await runOnce(false);
+          } else {
+            throw innerErr;
+          }
+        }
+
         const text = response.text?.trim() ?? "";
         if (!text) {
           throw new Error("Empty structured output from Gemini.");
@@ -276,26 +329,23 @@ export async function generateStructuredJson(
       } catch (err) {
         lastError = err;
 
-        // If the model itself is overloaded / high demand / 503 / 500 / 404,
-        // move immediately to the next fallback model rather than stalling on retries.
+        // Immediately jump to next fallback model on 500/502/503/504/high demand/timeout/404
         if (isHighDemandOrUnavailableError(err) || isModelNotFoundError(err)) {
           shouldTryNextModel = true;
           break;
         }
 
-        // On 429 / quota / rate limit, rotate to the next backup API key first,
-        // then fall back to the next model in the list.
+        // Rotate API keys on 429/quota, then try next fallback model
         if (isQuotaOrRateLimitError(err)) {
           shouldTryNextModel = true;
           continue;
         }
 
-        // Auth or other key-specific error: try next backup key if present.
+        // Try backup key if available
         if (kIdx < opts.keys.length - 1) {
           continue;
         }
 
-        // Stop if non-transient error (e.g. invalid API key on all keys).
         if (!shouldRetryWithFallbackModel(err)) {
           const formatted = formatHumanGeminiError(err, opts.contextLabel);
           throw new GeminiFallbackError(formatted.message, formatted.status);

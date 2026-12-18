@@ -11,6 +11,9 @@ import {
   generateStructuredJson,
 } from "@/lib/gemini-server";
 
+export const maxDuration = 60;
+export const dynamic = "force-dynamic";
+
 const BENCH_GEMINI_SCHEMA: Schema = {
   type: Type.OBJECT,
   properties: {
@@ -77,10 +80,11 @@ export async function POST(request: Request) {
     const models = Array.from(
       new Set(
         [
-          process.env.GEMINI_LIVE_MODEL || "gemini-4-hydrogen",
-          "gemini-3.8-flash",
-          "gemini-3.6-flash",
-          process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite",
+          process.env.GEMINI_LIVE_MODEL || "gemini-2.5-flash",
+          process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite",
+          "gemini-2.5-flash",
+          "gemini-2.5-flash-lite",
+          "gemini-2.0-flash",
         ].filter(Boolean)
       )
     );
@@ -134,6 +138,8 @@ export async function POST(request: Request) {
       responseSchema: BENCH_GEMINI_SCHEMA,
       parts,
       temperature: 0.25,
+      maxOutputTokens: 2048,
+      perAttemptTimeoutMs: 15_000,
       contextLabel: "Live Bench Co-Pilot analysis",
     });
 

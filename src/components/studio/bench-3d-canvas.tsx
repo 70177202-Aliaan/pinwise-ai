@@ -20,6 +20,8 @@ import type {
   WiringSvgConnection,
 } from "@/lib/types";
 
+export type CameraViewPreset = "isometric" | "top" | "hero" | "front";
+
 interface Bench3DCanvasProps {
   active: boolean;
   mode: Bench3DMode;
@@ -29,6 +31,7 @@ interface Bench3DCanvasProps {
   guidedStep: number;
   userWires: UserWire[];
   powerState: "off" | "energized" | "tripped";
+  cameraView: CameraViewPreset;
   resetCameraNonce: number;
   onCreateWire: (
     fromComp: ComponentModelId,
@@ -53,7 +56,9 @@ interface BenchSlot {
   ry: number;
 }
 
-function layoutBenchSlots(components: ComponentModelId[]): Map<ComponentModelId, BenchSlot> {
+function layoutBenchSlots(
+  components: ComponentModelId[]
+): Map<ComponentModelId, BenchSlot> {
   const map = new Map<ComponentModelId, BenchSlot>();
   const primaryMcu = components.find((c) => MCU_IDS.has(c)) ?? components[0];
   if (primaryMcu) {
@@ -94,14 +99,31 @@ function layoutBenchSlots(components: ComponentModelId[]): Map<ComponentModelId,
 function wireColorHex(colorName: string): number {
   const c = colorName.toLowerCase();
   if (c.startsWith("#")) return parseInt(c.slice(1), 16);
-  if (c.includes("red") || c.includes("coral")) return 0xef4444;
-  if (c.includes("black") || c.includes("brown")) return 0x475569;
-  if (c.includes("orange")) return 0xd98a4e;
-  if (c.includes("yellow")) return 0xf59e0b;
-  if (c.includes("green")) return 0x10b981;
-  if (c.includes("cyan")) return 0x00d4ff;
-  if (c.includes("blue")) return 0x38bdf8;
-  return 0x94a3b8;
+  if (c.includes("red") || c.includes("coral")) return 0xe5534b;
+  if (c.includes("black") || c.includes("brown")) return 0x454b57;
+  if (c.includes("orange") || c.includes("yellow")) return 0xe2a15f;
+  if (c.includes("green")) return 0x34d399;
+  if (c.includes("cyan") || c.includes("blue")) return 0xc8cfd8;
+  return 0x8e95a2;
+}
+
+function getCameraCoords(
+  preset: CameraViewPreset,
+  isSolo: boolean
+): { pos: [number, number, number]; target: [number, number, number] } {
+  if (isSolo) {
+    return { pos: [0, 2.85, 4.35], target: [0, 0.35, 0] };
+  }
+  if (preset === "top") {
+    return { pos: [0.01, 9.6, 0.2], target: [0, 0.1, 0] };
+  }
+  if (preset === "hero") {
+    return { pos: [5.4, 2.5, 5.2], target: [0, 0.35, 0] };
+  }
+  if (preset === "front") {
+    return { pos: [0, 2.6, 8.2], target: [0, 0.35, 0] };
+  }
+  return { pos: [0.4, 5.8, 7.6], target: [0, 0.25, 0] };
 }
 
 interface PinHotspotMeta {
@@ -121,6 +143,7 @@ export function Bench3DCanvas({
   guidedStep,
   userWires,
   powerState,
+  cameraView,
   resetCameraNonce,
   onCreateWire,
 }: Bench3DCanvasProps) {
@@ -140,7 +163,6 @@ export function Bench3DCanvas({
   const [selectedPin, setSelectedPin] = useState<PinHotspotMeta | null>(null);
   const selectedPinRef = useRef<PinHotspotMeta | null>(null);
 
-  // Scene refs for incremental rebuilds without recreating WebGL context
   const sceneBundleRef = useRef<{
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
@@ -154,7 +176,11 @@ export function Bench3DCanvas({
     handles: Map<ComponentModelId, ComponentBuildHandle>;
     pinMeshes: THREE.Mesh[];
     dangerWireMats: THREE.MeshStandardMaterial[];
-    pulseRunners: { mesh: THREE.Mesh; curve: THREE.CatmullRomCurve3; phase: number }[];
+    pulseRunners: {
+      mesh: THREE.Mesh;
+      curve: THREE.CatmullRomCurve3;
+      phase: number;
+    }[];
   } | null>(null);
 
   useEffect(() => {
@@ -194,6 +220,8 @@ export function Bench3DCanvas({
       renderer = new THREE.WebGLRenderer({
         antialias: true,
         alpha: false,
+        stencil: false,
+        preserveDrawingBuffer: false,
         powerPreference: "high-performance",
       });
     } catch {
@@ -209,8 +237,8 @@ export function Bench3DCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x07080a);
-    scene.fog = new THREE.FogExp2(0x07080a, 0.032);
+    scene.background = new THREE.Color(0x060709);
+    scene.fog = new THREE.FogExp2(0x060709, 0.032);
 
     const camera = new THREE.PerspectiveCamera(
       38,
@@ -236,17 +264,16 @@ export function Bench3DCanvas({
     roomEnv.dispose();
     pmrem.dispose();
 
-    scene.add(new THREE.HemisphereLight(0xdce8f8, 0x0b0e14, 0.78));
-    const key = new THREE.DirectionalLight(0xf6f9ff, 2.05);
+    scene.add(new THREE.HemisphereLight(0xebeef4, 0x090a0e, 0.78));
+    const key = new THREE.DirectionalLight(0xf5f6f8, 2.05);
     key.position.set(5, 10, 6);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(0x00d4ff, 0.9);
-    rim.position.set(-6, 4.5, -5);
-    scene.add(rim);
+    const copperRim = new THREE.DirectionalLight(0xe2a15f, 1.15);
+    copperRim.position.set(-6, 4.5, -5);
+    scene.add(copperRim);
 
     const mats = createSharedMaterials();
 
-    // Anodized ESD mat
     const matTex = createEsdMatTexture();
     const matMaterial = new THREE.MeshStandardMaterial({
       map: matTex,
@@ -258,13 +285,13 @@ export function Bench3DCanvas({
     esdMat.position.y = 0;
     scene.add(esdMat);
 
-    // Subtle turntable ring visible only in Solo Inspect mode
+    // Subtle machined copper turntable ring for Solo Inspect mode
     const turntableRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.75, 1.82, 48),
+      new THREE.RingGeometry(1.75, 1.81, 48),
       new THREE.MeshBasicMaterial({
-        color: 0x00d4ff,
+        color: 0xe2a15f,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.5,
         side: THREE.DoubleSide,
       })
     );
@@ -279,10 +306,9 @@ export function Bench3DCanvas({
     const smokeGroup = new THREE.Group();
     scene.add(assemblyGroup, wiresGroup, pinsGroup, smokeGroup);
 
-    // Thermal trip warning glow sprite (shown when powerState === "tripped")
     const smokeTex = createRadialGlowTexture(
-      "rgba(239, 68, 68, 0.85)",
-      "rgba(245, 158, 11, 0.25)"
+      "rgba(229, 83, 75, 0.85)",
+      "rgba(226, 161, 95, 0.25)"
     );
     const smokePlanes: THREE.Mesh[] = [];
     for (let i = 0; i < 3; i++) {
@@ -317,11 +343,14 @@ export function Bench3DCanvas({
       handles: new Map<ComponentModelId, ComponentBuildHandle>(),
       pinMeshes: [] as THREE.Mesh[],
       dangerWireMats: [] as THREE.MeshStandardMaterial[],
-      pulseRunners: [] as { mesh: THREE.Mesh; curve: THREE.CatmullRomCurve3; phase: number }[],
+      pulseRunners: [] as {
+        mesh: THREE.Mesh;
+        curve: THREE.CatmullRomCurve3;
+        phase: number;
+      }[],
     };
     sceneBundleRef.current = bundle;
 
-    // Raycasting for Click-to-Wire mode
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
 
@@ -367,7 +396,12 @@ export function Bench3DCanvas({
         selectedPinRef.current = null;
         setSelectedPin(null);
       } else {
-        onCreateWireRef.current(prev.compId, prev.pinId, meta.compId, meta.pinId);
+        onCreateWireRef.current(
+          prev.compId,
+          prev.pinId,
+          meta.compId,
+          meta.pinId
+        );
         selectedPinRef.current = null;
         setSelectedPin(null);
       }
@@ -402,16 +436,16 @@ export function Bench3DCanvas({
 
       controls.update();
 
-      // Solo Inspect gentle turntable rotation
       if (soloRef.current !== null) {
-        bundle.assemblyGroup.rotation.y += dt * 0.45;
+        bundle.assemblyGroup.rotation.y += dt * 0.42;
       } else {
         bundle.assemblyGroup.rotation.y = 0;
       }
 
-      // Power ON animations: LEDs, OLED telemetry screen, servo arm sweep, trace pulses
-      const energized = powerRef.current === "energized" && soloRef.current === null;
-      const tripped = powerRef.current === "tripped" && soloRef.current === null;
+      const energized =
+        powerRef.current === "energized" && soloRef.current === null;
+      const tripped =
+        powerRef.current === "tripped" && soloRef.current === null;
 
       bundle.handles.forEach((h) => {
         if (h.servoArm) {
@@ -428,31 +462,28 @@ export function Bench3DCanvas({
         }
         h.statusLeds.forEach((ledMat, idx) => {
           if (energized) {
-            ledMat.color.setHex(idx === 0 ? h.powerLedHex : 0x10b981);
+            ledMat.color.setHex(idx === 0 ? h.powerLedHex : 0x34d399);
           } else if (tripped) {
             const flash = Math.sin(elapsed * 10) > 0;
-            ledMat.color.setHex(flash ? 0xef4444 : 0x3f1515);
+            ledMat.color.setHex(flash ? 0xe5534b : 0x3a1817);
           } else {
-            ledMat.color.setHex(0x141d26);
+            ledMat.color.setHex(0x181b22);
           }
         });
       });
 
-      // Danger wires crimson pulse
       for (const dMat of bundle.dangerWireMats) {
         dMat.emissiveIntensity = 0.45 + Math.sin(elapsed * 7.5) * 0.4;
       }
 
-      // Signal pulse beads along guided wires when energized
       for (const runner of bundle.pulseRunners) {
         runner.mesh.visible = energized;
         if (energized) {
-          const u = (((elapsed * 0.42 + runner.phase) % 1) + 1) % 1;
-          runner.curve.getPointAt(u, runner.mesh.position);
+          const u = (((elapsed * 0.4 + runner.phase) % 1) + 1) % 1;
+          runner.curve.getPoint(u, runner.mesh.position);
         }
       }
 
-      // Thermal smoke warning glow when tripped
       smokeGroup.visible = tripped;
       if (tripped) {
         smokePlanes.forEach((p, idx) => {
@@ -494,7 +525,7 @@ export function Bench3DCanvas({
     };
   }, []);
 
-  // 2) Rebuild 3D components whenever placedComponents or soloInspectPart changes
+  // 2) Rebuild 3D components on placedComponents or soloInspectPart change
   useEffect(() => {
     const bundle = sceneBundleRef.current;
     if (!bundle) return;
@@ -510,8 +541,9 @@ export function Bench3DCanvas({
       handle.group.position.set(0, 0.1, 0);
       bundle.assemblyGroup.add(handle.group);
       bundle.handles.set(soloInspectPart, handle);
-      bundle.camera.position.set(0, 2.9, 4.4);
-      bundle.controls.target.set(0, 0.35, 0);
+      const coords = getCameraCoords("isometric", true);
+      bundle.camera.position.set(...coords.pos);
+      bundle.controls.target.set(...coords.target);
       bundle.controls.update();
       return;
     }
@@ -547,17 +579,26 @@ export function Bench3DCanvas({
 
     const slots = layoutBenchSlots(placedComponents);
 
-    const resolvePinWorld = (compId: ComponentModelId, pinId: string): THREE.Vector3 | null => {
+    const resolvePinWorld = (
+      compId: ComponentModelId,
+      pinId: string
+    ): THREE.Vector3 | null => {
       const slot = slots.get(compId);
       if (!slot) return null;
       const spec = getLibraryPart(compId);
       const pin =
         spec.pins.find((p) => p.id === pinId) ??
         spec.pins.find((p) => p.id.toLowerCase() === pinId.toLowerCase()) ??
-        spec.pins.find((p) => p.label.toLowerCase().includes(pinId.toLowerCase())) ??
+        spec.pins.find((p) =>
+          p.label.toLowerCase().includes(pinId.toLowerCase())
+        ) ??
         spec.pins[0];
       if (!pin) return null;
-      const local = new THREE.Vector3(pin.localPos[0], pin.localPos[1] + 0.06, pin.localPos[2]);
+      const local = new THREE.Vector3(
+        pin.localPos[0],
+        pin.localPos[1] + 0.06,
+        pin.localPos[2]
+      );
       local.applyAxisAngle(new THREE.Vector3(0, 1, 0), slot.ry);
       local.x += slot.x;
       local.z += slot.z;
@@ -579,10 +620,16 @@ export function Bench3DCanvas({
         (p1.z + p2.z) * 0.5
       );
       const curve = new THREE.CatmullRomCurve3([p1, mid, p2]);
-      const geo = new THREE.TubeGeometry(curve, 26, isDanger ? 0.036 : 0.025, 8, false);
+      const geo = new THREE.TubeGeometry(
+        curve,
+        24,
+        isDanger ? 0.036 : 0.025,
+        7,
+        false
+      );
       const mat = new THREE.MeshStandardMaterial({
         color: hex,
-        emissive: isDanger ? 0xef4444 : hex,
+        emissive: isDanger ? 0xe5534b : hex,
         emissiveIntensity: isDanger ? 0.65 : 0.18,
         roughness: 0.35,
         metalness: 0.2,
@@ -590,22 +637,21 @@ export function Bench3DCanvas({
       if (isDanger) bundle.dangerWireMats.push(mat);
       bundle.wiresGroup.add(new THREE.Mesh(geo, mat));
 
-      // Signal pulse bead
       const bead = new THREE.Mesh(
-        new THREE.SphereGeometry(0.055, 8, 8),
-        new THREE.MeshBasicMaterial({ color: isDanger ? 0xef4444 : 0x00d4ff })
+        new THREE.SphereGeometry(0.052, 8, 8),
+        new THREE.MeshBasicMaterial({ color: isDanger ? 0xe5534b : 0xe2a15f })
       );
       bead.visible = false;
       bundle.wiresGroup.add(bead);
       bundle.pulseRunners.push({ mesh: bead, curve, phase: (idx * 0.19) % 1 });
     };
 
-    // Draw guided/blueprint wires in Orbit & Guided Steps mode
     if (mode === "orbit" || mode === "guided") {
       const sorted = guidedConnections
         .slice()
         .sort((a, b) => a.stepOrder - b.stepOrder);
-      const visibleCount = mode === "orbit" ? sorted.length : Math.min(sorted.length, guidedStep);
+      const visibleCount =
+        mode === "orbit" ? sorted.length : Math.min(sorted.length, guidedStep);
       for (let i = 0; i < visibleCount; i++) {
         const conn = sorted[i];
         const a = resolvePinWorld(conn.fromComponent, conn.fromPin);
@@ -616,7 +662,6 @@ export function Bench3DCanvas({
       }
     }
 
-    // Draw user-created wires & clickable glowing pin spheres in Click-to-Wire mode
     if (mode === "wire") {
       userWires.forEach((w, idx) => {
         const a = resolvePinWorld(w.fromComp, w.fromPinId);
@@ -632,7 +677,7 @@ export function Bench3DCanvas({
         }
       });
 
-      const pinSphereGeo = new THREE.SphereGeometry(0.095, 12, 12);
+      const pinSphereGeo = new THREE.SphereGeometry(0.092, 12, 12);
       placedComponents.forEach((compId) => {
         const spec = getLibraryPart(compId);
         spec.pins.forEach((pin) => {
@@ -641,12 +686,12 @@ export function Bench3DCanvas({
           const isSelected =
             selectedPin?.compId === compId && selectedPin?.pinId === pin.id;
           const color = isSelected
-            ? 0x10b981
+            ? 0x34d399
             : pin.role === "power5v" || pin.role === "powerVbat"
-              ? 0xef4444
+              ? 0xe5534b
               : pin.role === "gnd"
-                ? 0x94a3b8
-                : 0x00d4ff;
+                ? 0x8e95a2
+                : 0xe2a15f;
           const mesh = new THREE.Mesh(
             pinSphereGeo,
             new THREE.MeshBasicMaterial({ color })
@@ -675,25 +720,20 @@ export function Bench3DCanvas({
     selectedPin,
   ]);
 
-  // 4) Reset Camera trigger
+  // 4) Camera Views & Reset Camera trigger
   useEffect(() => {
-    if (resetCameraNonce === 0) return;
     const bundle = sceneBundleRef.current;
     if (!bundle) return;
-    if (soloInspectPart) {
-      bundle.camera.position.set(0, 2.9, 4.4);
-      bundle.controls.target.set(0, 0.35, 0);
-    } else {
-      bundle.camera.position.set(0.4, 5.8, 7.6);
-      bundle.controls.target.set(0, 0.25, 0);
-    }
+    const coords = getCameraCoords(cameraView, soloInspectPart !== null);
+    bundle.camera.position.set(...coords.pos);
+    bundle.controls.target.set(...coords.target);
     bundle.controls.update();
-  }, [resetCameraNonce, soloInspectPart]);
+  }, [cameraView, resetCameraNonce, soloInspectPart]);
 
   if (webglUnavailable) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[#07080A] text-[13px] text-[#868E9C]">
-        WebGL is unavailable in this browser environment. Switch to the 2D Circuit Map in Architect.
+      <div className="flex h-full w-full items-center justify-center bg-[#060709] text-[13px] text-[#8E95A2]">
+        WebGL is unavailable in this browser. Switch to the 2D Circuit Map in Architect.
       </div>
     );
   }
@@ -702,20 +742,18 @@ export function Bench3DCanvas({
     <div className="relative h-full w-full select-none">
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Click-to-Wire hover tooltip */}
       {mode === "wire" && !soloInspectPart && hoveredPin && (
         <div
-          className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full rounded border border-white/[0.15] bg-[#0E1015]/95 px-2.5 py-1 font-mono text-[11px] text-[#F4F6F9] whitespace-nowrap"
+          className="machined pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full px-2.5 py-1 font-mono text-[11px] text-[#F5F6F8] whitespace-nowrap"
           style={{ left: hoveredPin.x, top: hoveredPin.y - 12 }}
         >
           {hoveredPin.text}
         </div>
       )}
 
-      {/* Selected start pin prompt */}
       {mode === "wire" && !soloInspectPart && selectedPin && (
-        <div className="pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 rounded-md border border-[#00D4FF]/40 bg-[#0E1015]/95 px-3.5 py-1.5 font-mono text-[11.5px] text-[#00D4FF]">
-          Wiring from {selectedPin.compName}.{selectedPin.label} — click destination pin
+        <div className="machined pointer-events-none absolute left-1/2 top-4 z-20 -translate-x-1/2 px-3.5 py-1.5 font-mono text-[11.5px] text-[#E2A15F]">
+          Routing from {selectedPin.compName}.{selectedPin.label} — select target pin
         </div>
       )}
     </div>

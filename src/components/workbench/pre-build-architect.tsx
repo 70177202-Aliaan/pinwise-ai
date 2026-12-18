@@ -1,24 +1,19 @@
 "use client";
 
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
-  AlertOctagon,
-  AlertTriangle,
   ArrowRight,
-  BatteryCharging,
-  Box,
+  ArrowUpRight,
   Check,
-  CheckCircle2,
-  ClipboardList,
+  ChevronDown,
   Code2,
   Copy,
   Download,
   FileSpreadsheet,
-  FileUp,
   Image as ImageIcon,
-  Info,
   Loader2,
-  Sparkles,
+  Paperclip,
   X,
 } from "lucide-react";
 import { DEMO_PRESETS } from "@/lib/presets";
@@ -35,41 +30,34 @@ import type {
   ArchitectBlueprint,
   ArchitectMcuChoice,
   ArchitectSubTab,
-  BudgetTier,
 } from "@/lib/types";
-import { RiskMeter } from "./risk-meter";
 import { MermaidDiagram } from "./mermaid-diagram";
 import { CircuitMapSvg } from "./circuit-map-svg";
 
+const HardwareBanner3D = dynamic(
+  () =>
+    import("@/components/three/hardware-banner-3d").then((mod) => ({
+      default: mod.HardwareBanner3D,
+    })),
+  { ssr: false }
+);
+
 const MCU_OPTIONS: { value: ArchitectMcuChoice; label: string }[] = [
-  { value: "Auto", label: "Auto-Pick Best Board (Beginner Mode)" },
+  { value: "Auto", label: "Auto-Pick Board" },
   { value: "ESP32", label: "ESP32" },
   { value: "STM32", label: "STM32" },
   { value: "Arduino Uno", label: "Arduino Uno" },
   { value: "Raspberry Pi Pico", label: "Raspberry Pi Pico" },
 ];
 
-const BUDGET_TIERS: BudgetTier[] = ["Student Low-Cost", "Standard Lab", "Pro"];
-
 function wireSwatch(colorName: string): string {
   const c = colorName.toLowerCase();
-  if (c.includes("red") || c.includes("coral")) return "#EF4444";
+  if (c.includes("red") || c.includes("coral")) return "#E5534B";
   if (c.includes("black") || c.includes("brown")) return "#3F4652";
-  if (c.includes("orange")) return "#D98A4E";
-  if (c.includes("yellow")) return "#F59E0B";
-  if (c.includes("green")) return "#10B981";
-  if (c.includes("cyan")) return "#00D4FF";
-  if (c.includes("blue")) return "#38BDF8";
-  return "#94A3B8";
-}
-
-function signalTone(signal: string): string {
-  const s = signal.toUpperCase();
-  if (s === "PWR") return "text-[#EF4444]";
-  if (s === "GND") return "text-[#868E9C]";
-  if (s === "PWM") return "text-[#F59E0B]";
-  if (s === "I2C" || s === "UART" || s === "SPI") return "text-[#00D4FF]";
-  return "text-[#10B981]";
+  if (c.includes("orange") || c.includes("yellow")) return "#E2A15F";
+  if (c.includes("green")) return "#34D399";
+  if (c.includes("cyan") || c.includes("blue")) return "#C8CFD8";
+  return "#8E95A2";
 }
 
 export function PreBuildArchitect() {
@@ -82,29 +70,25 @@ export function PreBuildArchitect() {
     setDescription,
     targetMcuChoice,
     setTargetMcuChoice,
-    budgetTier,
-    setBudgetTier,
     blueprint,
     setBlueprint,
-    blueprintSourceTag,
     rejectionReason,
     setRejectionReason,
     resolvedHazardIds,
     toggleHazardResolved,
     completedStepIds,
     toggleStepCompleted,
-    currentRiskScore,
+    safetyScorePct,
     unresolvedCriticalCount,
-    clearedForPowerOn,
     setActiveTab,
     setSoloInspectPart,
-    apiStatus,
     userApiKey,
   } = useWorkbench();
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [downloadNote, setDownloadNote] = useState<string | null>(null);
   const [attachment, setAttachment] = useState<{
     fileName: string;
@@ -114,12 +98,34 @@ export function PreBuildArchitect() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const circuitSvgRef = useRef<SVGSVGElement | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(e.target as Node)
+      ) {
+        setExportOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExportOpen(false);
+    };
+    window.addEventListener("mousedown", onOutside);
+    window.addEventListener("keydown", onEsc);
+    return () => {
+      window.removeEventListener("mousedown", onOutside);
+      window.removeEventListener("keydown", onEsc);
+    };
+  }, [exportOpen]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 8 * 1024 * 1024) {
-      setErrorMsg("Attachment exceeds 8 MB limit.");
+      setErrorMsg("Attachment exceeds the 8 MB limit.");
       return;
     }
     const reader = new FileReader();
@@ -137,31 +143,30 @@ export function PreBuildArchitect() {
   };
 
   const executeAudit = useCallback(
-    async (
-      promptText: string,
-      mcuChoice: ArchitectMcuChoice,
-      tier: BudgetTier
-    ) => {
+    async (promptText: string, mcuChoice: ArchitectMcuChoice) => {
       const trimmed = promptText.trim();
       if (!trimmed) {
-        setErrorMsg("Describe your hardware idea first.");
+        setErrorMsg("Describe the hardware circuit or robot you want to build.");
         return;
       }
       setErrorMsg(null);
       setRejectionReason(null);
 
-      // Check localStorage project cache first (0 API calls)
+      const defaultTier = "Student Low-Cost";
       if (!attachment) {
-        const cacheKey = makeBlueprintCacheKey(trimmed, mcuChoice, tier);
+        const cacheKey = makeBlueprintCacheKey(trimmed, mcuChoice, defaultTier);
         const cached = getCachedBlueprint(cacheKey);
         if (cached) {
-          setBlueprint(cached, "Cached locally · 0 API calls");
+          setBlueprint(cached, "Cached locally");
           setSubTab("audit");
           return;
         }
       }
 
       setLoading(true);
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 55_000);
+
       try {
         const headers: Record<string, string> = {
           "Content-Type": "application/json",
@@ -173,47 +178,60 @@ export function PreBuildArchitect() {
         const res = await fetch("/api/architect", {
           method: "POST",
           headers,
+          signal: controller.signal,
           body: JSON.stringify({
             description: trimmed,
             targetMcu: mcuChoice,
-            budgetTier: tier,
+            budgetTier: defaultTier,
             attachment: attachment || undefined,
           }),
         });
 
         const data = (await res.json()) as {
           blueprint?: ArchitectBlueprint;
+          model_used?: string;
           model?: string;
-          usedFallback?: boolean;
           error?: string;
         };
 
         if (!res.ok || !data.blueprint) {
-          setErrorMsg(data.error || "Pre-Build Audit failed.");
+          setErrorMsg(
+            data.error ||
+              "Could not generate blueprint right now. Please retry or select a preset."
+          );
           return;
         }
 
         if (!data.blueprint.is_valid_hardware_request) {
           setRejectionReason(
             data.blueprint.rejection_reason ||
-              "This prompt does not describe a valid robotics or embedded hardware project."
+              "This prompt does not describe an electronics, sensor, or robotics build."
           );
           return;
         }
 
         if (!attachment) {
-          const cacheKey = makeBlueprintCacheKey(trimmed, mcuChoice, tier);
+          const cacheKey = makeBlueprintCacheKey(trimmed, mcuChoice, defaultTier);
           saveCachedBlueprint(cacheKey, data.blueprint);
         }
 
-        const label = `Gemini · ${data.model || "2.5-flash"}${
-          data.usedFallback ? " (fallback)" : ""
-        }`;
-        setBlueprint(data.blueprint, label);
+        setBlueprint(
+          data.blueprint,
+          data.model_used || data.model || "gemini-2.5-flash"
+        );
         setSubTab("audit");
-      } catch {
-        setErrorMsg("Network error reaching /api/architect.");
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          setErrorMsg(
+            "The model took too long to respond. Please retry or switch to one of the presets."
+          );
+        } else {
+          setErrorMsg(
+            "Unable to reach the blueprint service. Check your connection or try a built-in preset."
+          );
+        }
       } finally {
+        window.clearTimeout(timeoutId);
         setLoading(false);
       }
     },
@@ -222,7 +240,7 @@ export function PreBuildArchitect() {
 
   const handleRunAudit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await executeAudit(description, targetMcuChoice, budgetTier);
+    await executeAudit(description, targetMcuChoice);
   };
 
   const handleCopyFirmware = async () => {
@@ -239,6 +257,7 @@ export function PreBuildArchitect() {
 
   const flashNote = (msg: string) => {
     setDownloadNote(msg);
+    setExportOpen(false);
     setTimeout(() => setDownloadNote(null), 2400);
   };
 
@@ -248,8 +267,12 @@ export function PreBuildArchitect() {
     const slug = blueprint.project_title
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "_");
-    triggerBlobDownload(xml, `${slug}_circuit.svg`, "image/svg+xml;charset=utf-8");
-    flashNote(`Saved ${slug}_circuit.svg`);
+    triggerBlobDownload(
+      xml,
+      `${slug}_circuit.svg`,
+      "image/svg+xml;charset=utf-8"
+    );
+    flashNote(`Exported ${slug}_circuit.svg`);
   };
 
   const handleDownloadPng = () => {
@@ -269,12 +292,12 @@ export function PreBuildArchitect() {
     const code =
       blueprint.starter_code || blueprint.starter_firmware?.code || "";
     triggerBlobDownload(code, filename, "text/plain;charset=utf-8");
-    flashNote(`Saved ${filename}`);
+    flashNote(`Exported ${filename}`);
   };
 
   const handleDownloadBom = () => {
     exportBomCsv(blueprint);
-    flashNote("Exported BOM (.csv with PKR & USD)");
+    flashNote("Exported BOM CSV");
   };
 
   const totalPkr = blueprint.bom.reduce((s, b) => s + b.estimated_cost_pkr, 0);
@@ -282,87 +305,87 @@ export function PreBuildArchitect() {
 
   const SUB_TABS: { id: ArchitectSubTab; label: string; count: number }[] = [
     { id: "audit", label: "Safety Audit", count: blueprint.hazards.length },
-    { id: "circuit", label: "Circuit Map", count: blueprint.wiring_svg_connections.length },
-    { id: "pinout", label: "Pinout Table", count: blueprint.pinout_matrix.length },
+    {
+      id: "circuit",
+      label: "Circuit Map",
+      count: blueprint.wiring_svg_connections.length,
+    },
+    { id: "pinout", label: "Pinout", count: blueprint.pinout_matrix.length },
     { id: "bom", label: "BOM & Power", count: blueprint.bom.length },
-    { id: "firmware", label: "Firmware", count: blueprint.bringup_checklist.length },
+    {
+      id: "firmware",
+      label: "Firmware",
+      count: blueprint.bringup_checklist.length,
+    },
   ];
 
+  const safetyDot =
+    unresolvedCriticalCount > 0
+      ? "#E5534B"
+      : safetyScorePct >= 80
+        ? "#34D399"
+        : "#E2A15F";
+
   return (
-    <div className="mx-auto max-w-[1440px] px-5 py-6">
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
-        {/* LEFT COLUMN (360px): Idea Input & 5 Zero-API Presets */}
-        <aside className="space-y-5">
-          <form onSubmit={handleRunAudit} className="panel space-y-4 p-5">
-            <div>
-              <span className="label-mono">Idea-to-Blueprint</span>
-              <h2 className="mt-1 text-[16px] font-semibold tracking-[-0.02em] text-[#F4F6F9]">
-                Pre-Build Architect
-              </h2>
-            </div>
+    <div className="flex min-h-[calc(100vh-48px)] flex-col lg:flex-row">
+      {/* LEFT COMMAND RAIL (w-[340px], flat, zero nested card walls) */}
+      <aside className="w-full shrink-0 border-b border-white/[0.07] bg-[#090B0E] p-5 lg:w-[340px] lg:border-b-0 lg:border-r">
+        {/* Single Machined Prompt Composer */}
+        <form
+          onSubmit={handleRunAudit}
+          className="rounded-xl border border-white/[0.09] border-t-white/[0.13] bg-[#101319] p-3.5"
+        >
+          <textarea
+            id="project-desc"
+            rows={4}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Describe the circuit or robot you want to build..."
+            className="w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-[#F5F6F8] placeholder:text-[#525866] focus:outline-none"
+          />
 
-            <div>
-              <label htmlFor="project-desc" className="label-mono mb-1.5 block">
-                Plain-English Idea
-              </label>
-              <textarea
-                id="project-desc"
-                rows={4}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder='e.g., "Automatic plant watering system with soil sensor and pump"'
-                className="input-clean w-full resize-y px-3 py-2.5 text-[13px] leading-relaxed"
-              />
+          {attachment && (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-white/[0.08] bg-[#0A0C10] px-2.5 py-1.5">
+              <span className="truncate font-mono text-[11px] text-[#E2A15F]">
+                {attachment.fileName}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setAttachment(null);
+                  if (fileInputRef.current) fileInputRef.current.value = "";
+                }}
+                className="cursor-pointer text-[#8E95A2] hover:text-[#F5F6F8]"
+                aria-label="Remove attachment"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </button>
             </div>
+          )}
 
-            <div>
-              <label htmlFor="mcu-select" className="label-mono mb-1.5 block">
-                Target MCU
-              </label>
+          {/* Integrated Bottom Control Row */}
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.07] pt-3">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
               <select
                 id="mcu-select"
+                aria-label="Target MCU"
                 value={targetMcuChoice}
                 onChange={(e) =>
                   setTargetMcuChoice(e.target.value as ArchitectMcuChoice)
                 }
-                className="input-clean h-9 w-full px-3 text-[13px]"
+                className="h-8 min-w-0 flex-1 cursor-pointer truncate rounded-md border border-white/[0.08] bg-[#0A0C10] px-2 text-[12px] text-[#8E95A2] focus:border-[#E2A15F]/50 focus:text-[#F5F6F8] focus:outline-none"
               >
                 {MCU_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value} className="bg-[#0E1015]">
+                  <option
+                    key={o.value}
+                    value={o.value}
+                    className="bg-[#0C0E12] text-[#F5F6F8]"
+                  >
                     {o.label}
                   </option>
                 ))}
               </select>
-            </div>
 
-            <div>
-              <span className="label-mono mb-1.5 block">Budget Tier</span>
-              <div
-                role="group"
-                aria-label="Budget tier"
-                className="grid grid-cols-3 gap-1 rounded-md border border-white/[0.08] bg-[#090A0D] p-1"
-              >
-                {BUDGET_TIERS.map((tier) => {
-                  const active = budgetTier === tier;
-                  return (
-                    <button
-                      key={tier}
-                      type="button"
-                      onClick={() => setBudgetTier(tier)}
-                      className={`cursor-pointer truncate rounded px-1.5 py-1.5 text-[11px] font-medium transition-colors ${
-                        active
-                          ? "bg-[#151821] text-[#F4F6F9] ring-1 ring-white/15"
-                          : "text-[#868E9C] hover:text-[#F4F6F9]"
-                      }`}
-                    >
-                      {tier.replace("Student ", "")}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -370,630 +393,594 @@ export function PreBuildArchitect() {
                 onChange={handleFileChange}
                 className="hidden"
               />
-              {attachment ? (
-                <div className="flex items-center justify-between gap-2 rounded-md border border-white/[0.12] bg-[#151821] px-3 py-2">
-                  <span className="truncate font-mono text-[11px] text-[#00D4FF]">
-                    {attachment.fileName}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttachment(null);
-                      if (fileInputRef.current) fileInputRef.current.value = "";
-                    }}
-                    className="cursor-pointer text-[#868E9C] hover:text-[#EF4444]"
-                    aria-label="Remove attachment"
-                  >
-                    <X className="h-3.5 w-3.5" strokeWidth={1.7} />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="btn-secondary w-full border-dashed text-[12px] text-[#868E9C]"
-                >
-                  <FileUp className="h-3.5 w-3.5" strokeWidth={1.7} />
-                  Attach datasheet / photo (optional)
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="btn-icon h-8 w-8 shrink-0"
+                title="Attach datasheet or photo"
+                aria-label="Attach datasheet or photo"
+              >
+                <Paperclip className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </button>
             </div>
 
-            <button type="submit" disabled={loading} className="btn-primary w-full">
+            <button
+              type="submit"
+              disabled={loading}
+              className="btn-primary h-8 px-3.5 text-[12.5px]"
+            >
               {loading ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Generating Blueprint...
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.6} />
+                  Generating
                 </>
               ) : (
                 <>
-                  <Sparkles className="h-3.5 w-3.5" strokeWidth={1.8} />
-                  Generate Blueprint
+                  Generate
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
                 </>
               )}
             </button>
+          </div>
+        </form>
 
-            {apiStatus && !apiStatus.configured && !userApiKey && (
-              <p className="text-[11.5px] leading-relaxed text-[#868E9C]">
-                The 5 presets below load instantly with 0 API calls. For custom
-                prompts, set <code className="font-mono text-[#F4F6F9]">GEMINI_API_KEY</code> or
-                add a free key via the top-bar <strong className="text-[#F4F6F9]">API</strong> button.
-              </p>
-            )}
+        {/* Quiet Inline Error Notice (Zero Red Banner Cards) */}
+        {errorMsg && (
+          <div className="mt-3 flex items-start gap-2 px-1 text-[12px] leading-relaxed text-[#F5F6F8]">
+            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#E5534B]" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
-            {errorMsg && (
-              <div className="flex items-start gap-2 rounded-md border border-[#EF4444]/30 bg-[#EF4444]/[0.06] p-3 text-[12px] text-[#FCA5A5]">
-                <AlertOctagon className="mt-0.5 h-4 w-4 shrink-0 text-[#EF4444]" strokeWidth={1.7} />
-                <span>{errorMsg}</span>
+        {rejectionReason && (
+          <div className="mt-3 flex items-start gap-2 px-1 text-[12px] leading-relaxed text-[#8E95A2]">
+            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#E2A15F]" />
+            <span>{rejectionReason}</span>
+          </div>
+        )}
+
+        {/* Quiet Flat Presets Index (Zero Cards, Zero Green Badges) */}
+        <div className="mt-7">
+          <div className="mb-2 flex items-center justify-between px-1">
+            <span className="text-[12px] font-medium text-[#8E95A2]">
+              Presets
+            </span>
+            <span className="text-[11px] text-[#525866]">Instant load</span>
+          </div>
+          <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
+            {DEMO_PRESETS.map((preset) => {
+              const active = activePresetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    loadPreset(preset.id);
+                    setErrorMsg(null);
+                  }}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-3 px-1.5 py-2.5 text-left transition-colors ${
+                    active
+                      ? "text-[#F5F6F8]"
+                      : "text-[#8E95A2] hover:text-[#F5F6F8]"
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{
+                        backgroundColor: active ? "#E2A15F" : "transparent",
+                      }}
+                    />
+                    <span className="truncate text-[13px] font-medium">
+                      {preset.shortTag}
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-mono text-[11px] text-[#525866]">
+                    {preset.mcu}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
+
+      {/* RIGHT MAIN WORKSPACE (Editorial, Spacious, Zero Clutter) */}
+      <section className="min-w-0 flex-1 px-6 py-6 lg:px-9">
+        <div className="mx-auto max-w-5xl space-y-6">
+          {/* PANORAMIC 3D BLUEPRINT STAGE BANNER (h-[210px]) */}
+          <div className="machined relative h-[210px] w-full overflow-hidden rounded-xl bg-[#0A0C10]">
+            <HardwareBanner3D
+              components={blueprint.component_models}
+              cameraOffset={[0.15, 3.55, 5.1]}
+            />
+
+            {/* Subtle left contrast fade */}
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  "linear-gradient(90deg, rgba(10,12,16,0.92) 0%, rgba(10,12,16,0.52) 45%, rgba(10,12,16,0.12) 100%)",
+              }}
+            />
+
+            {/* Top-Right Refined Action Controls: Export Dropdown + Open Full 3D */}
+            <div className="absolute right-4 top-4 z-20 flex items-center gap-2">
+              <div ref={exportMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setExportOpen((v) => !v)}
+                  className="btn-secondary h-8 px-3 text-[12px]"
+                  aria-expanded={exportOpen}
+                >
+                  Export
+                  <ChevronDown className="h-3.5 w-3.5 text-[#8E95A2]" strokeWidth={1.5} />
+                </button>
+
+                {exportOpen && (
+                  <div className="machined absolute right-0 mt-1.5 w-48 overflow-hidden bg-[#0C0E12] py-1">
+                    <button
+                      type="button"
+                      onClick={handleDownloadPng}
+                      className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-[12.5px] text-[#F5F6F8] hover:bg-white/[0.05]"
+                    >
+                      <ImageIcon className="h-3.5 w-3.5 text-[#8E95A2]" strokeWidth={1.5} />
+                      PNG Diagram
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadSvg}
+                      className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-[12.5px] text-[#F5F6F8] hover:bg-white/[0.05]"
+                    >
+                      <Download className="h-3.5 w-3.5 text-[#8E95A2]" strokeWidth={1.5} />
+                      SVG Diagram
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadFirmware}
+                      className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-[12.5px] text-[#F5F6F8] hover:bg-white/[0.05]"
+                    >
+                      <Code2 className="h-3.5 w-3.5 text-[#8E95A2]" strokeWidth={1.5} />
+                      Firmware ({blueprint.firmware_filename.endsWith(".c") ? ".c" : ".ino"})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadBom}
+                      className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-[12.5px] text-[#F5F6F8] hover:bg-white/[0.05]"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5 text-[#8E95A2]" strokeWidth={1.5} />
+                      BOM (.csv)
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-          </form>
 
-          {/* 5 Zero-API Instant Presets */}
-          <div className="panel p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="label-mono">Zero-API Presets</span>
-              <span className="font-mono text-[10px] text-[#10B981]">
-                0 API CALLS
-              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSoloInspectPart(null);
+                  setActiveTab("bench3d");
+                }}
+                className="btn-primary h-8 px-3 text-[12px]"
+              >
+                Open Full 3D
+                <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.6} />
+              </button>
             </div>
-            <div className="space-y-1.5">
-              {DEMO_PRESETS.map((preset) => {
-                const active = activePresetId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => {
-                      loadPreset(preset.id);
-                      setErrorMsg(null);
-                    }}
-                    className={`w-full cursor-pointer rounded-md border px-3 py-2.5 text-left transition-colors ${
-                      active
-                        ? "border-[#00D4FF]/45 bg-[#151821]"
-                        : "border-white/[0.06] bg-transparent hover:border-white/[0.14] hover:bg-white/[0.02]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] text-[#00D4FF]">
-                        {preset.mcu}
-                      </span>
-                      {active && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#00D4FF]" />
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-[12.5px] font-medium leading-snug text-[#F4F6F9]">
-                      {preset.label}
-                    </p>
-                  </button>
-                );
-              })}
+
+            {/* Bottom-Left Project Title & Quiet Single Spec Line */}
+            <div className="pointer-events-none absolute bottom-5 left-5 right-5 z-10 max-w-xl">
+              <h1 className="font-display truncate text-[22px] font-semibold leading-tight text-[#F5F6F8]">
+                {blueprint.project_title}
+              </h1>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-[#8E95A2]">
+                <span className="font-mono text-[#F5F6F8]">
+                  {blueprint.recommended_mcu}
+                </span>
+                <span className="text-white/20">·</span>
+                <span className="font-mono tabular">
+                  {blueprint.power_budget.total_ma_peak} mA peak
+                </span>
+                <span className="text-white/20">·</span>
+                <span className="inline-flex items-center gap-1.5 font-mono text-[#F5F6F8] tabular">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: safetyDot }}
+                  />
+                  Safety {safetyScorePct}%
+                </span>
+                <span className="text-white/20">·</span>
+                <span className="font-mono tabular">
+                  {unresolvedCriticalCount} critical
+                </span>
+              </div>
+              {downloadNote && (
+                <p className="mt-1.5 text-[11.5px] text-[#34D399]">
+                  {downloadNote}
+                </p>
+              )}
             </div>
           </div>
-        </aside>
 
-        {/* RIGHT COLUMN: Blueprint Dashboard */}
-        <section className="min-w-0 space-y-5">
-          {rejectionReason && (
-            <div className="panel flex items-start gap-3 border-[#F59E0B]/35 p-4">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" strokeWidth={1.7} />
-              <div>
-                <span className="label-mono text-[#F59E0B]">
-                  Guardrail · Non-Hardware Prompt
-                </span>
-                <p className="mt-1 text-[13px] text-[#F4F6F9]">{rejectionReason}</p>
-              </div>
+          {/* Clean Borderless Sub-Navigation */}
+          <div
+            role="tablist"
+            aria-label="Blueprint views"
+            className="flex overflow-x-auto border-b border-white/[0.07]"
+          >
+            {SUB_TABS.map((t) => {
+              const active = subTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSubTab(t.id)}
+                  className={`relative cursor-pointer whitespace-nowrap px-4 py-3 text-[13px] font-medium transition-colors first:pl-0 ${
+                    active
+                      ? "text-[#F5F6F8]"
+                      : "text-[#8E95A2] hover:text-[#F5F6F8]"
+                  }`}
+                >
+                  {t.label}
+                  <span className="ml-1.5 font-mono text-[11px] text-[#525866] tabular">
+                    {t.count}
+                  </span>
+                  {active && (
+                    <span className="absolute inset-x-0 bottom-0 h-[1.5px] bg-[#F5F6F8]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* SUB-TAB 1: FLAT SWISS SAFETY AUDIT LIST (ZERO BOXED ALERT CARDS) */}
+          {subTab === "audit" && (
+            <div className="divide-y divide-white/[0.07]">
+              {blueprint.hazards.map((h) => {
+                const resolved = resolvedHazardIds.includes(h.id);
+                const dotColor = resolved
+                  ? "#34D399"
+                  : h.severity === "critical"
+                    ? "#E5534B"
+                    : "#E2A15F";
+
+                return (
+                  <div
+                    key={h.id}
+                    className="flex flex-col justify-between gap-4 py-5 sm:flex-row sm:items-start"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: dotColor }}
+                        />
+                        <h3
+                          className={`text-[14.5px] font-medium ${
+                            resolved
+                              ? "text-[#525866] line-through"
+                              : "text-[#F5F6F8]"
+                          }`}
+                        >
+                          {h.title}
+                        </h3>
+                        <span className="font-mono text-[11.5px] text-[#525866]">
+                          {h.affectedPins}
+                        </span>
+                      </div>
+
+                      <p className="pl-4 text-[13px] leading-relaxed text-[#8E95A2]">
+                        {h.description}
+                      </p>
+
+                      <p className="pl-4 text-[13px] leading-relaxed text-[#F5F6F8]">
+                        <span className="mr-1.5 font-medium text-[#E2A15F]">
+                          Fix:
+                        </span>
+                        {h.fix}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleHazardResolved(h.id)}
+                      className={
+                        resolved
+                          ? "btn-ghost shrink-0 text-[#34D399]"
+                          : "btn-secondary h-8 shrink-0 px-3 text-[12px]"
+                      }
+                    >
+                      {resolved ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" strokeWidth={1.6} />
+                          Resolved
+                        </>
+                      ) : (
+                        "Resolve"
+                      )}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
 
-          {/* Project Title + Top-Right Download Kit & Load in 3D Bench */}
-          <div className="panel p-5">
-            <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#868E9C]">
-                  <span className="text-[#00D4FF]">{blueprint.recommended_mcu}</span>
-                  <span>·</span>
-                  <span>{blueprintSourceTag}</span>
-                  <span>·</span>
-                  <span className="tabular text-[#F4F6F9]">
-                    PKR {totalPkr.toLocaleString()} (${totalUsd.toFixed(2)})
+          {/* SUB-TAB 2: CIRCUIT MAP */}
+          {subTab === "circuit" && (
+            <CircuitMapSvg blueprint={blueprint} svgRef={circuitSvgRef} />
+          )}
+
+          {/* SUB-TAB 3: PINOUT TABLE */}
+          {subTab === "pinout" && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[660px] border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-white/[0.08] text-[12px] font-medium text-[#525866]">
+                    <th className="py-2.5 pr-4">Component Pin</th>
+                    <th className="px-4 py-2.5">MCU Pin</th>
+                    <th className="px-4 py-2.5">Wire</th>
+                    <th className="px-4 py-2.5">Voltage</th>
+                    <th className="px-4 py-2.5">Signal</th>
+                    <th className="py-2.5 pl-4">Safety Note</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06] text-[12.5px]">
+                  {blueprint.pinout_matrix.map((row, idx) => (
+                    <tr
+                      key={`${row.componentPin}-${idx}`}
+                      className="transition-colors hover:bg-white/[0.02]"
+                    >
+                      <td className="py-3 pr-4 font-mono font-medium text-[#F5F6F8]">
+                        {row.componentPin}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[#E2A15F]">
+                        {row.mcuPin}
+                      </td>
+                      <td className="px-4 py-3 text-[#F5F6F8]">
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full border border-white/20"
+                            style={{ backgroundColor: wireSwatch(row.wireColor) }}
+                          />
+                          {row.wireColor}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[#F5F6F8] tabular">
+                        {row.voltage}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11.5px] text-[#8E95A2]">
+                        {row.signalType}
+                      </td>
+                      <td className="py-3 pl-4 text-[#8E95A2]">
+                        {row.safetyNote}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* SUB-TAB 4: BOM & POWER */}
+          {subTab === "bom" && (
+            <div className="space-y-8">
+              {/* Clean Horizontal Power Telemetry Strip */}
+              <div className="grid grid-cols-2 border-y border-white/[0.07] sm:grid-cols-4">
+                {[
+                  {
+                    label: "Idle Draw",
+                    value: `${blueprint.power_budget.total_ma_idle} mA`,
+                  },
+                  {
+                    label: "Peak Load",
+                    value: `${blueprint.power_budget.total_ma_peak} mA`,
+                  },
+                  {
+                    label: "Est. Runtime",
+                    value: `~${blueprint.power_budget.estimated_runtime_hours} h`,
+                  },
+                  {
+                    label: "Recommended Supply",
+                    value: blueprint.power_budget.recommended_battery,
+                  },
+                ].map((stat, idx) => (
+                  <div
+                    key={stat.label}
+                    className={`py-4 ${idx > 0 ? "border-l border-white/[0.07] pl-4" : "pr-4"}`}
+                  >
+                    <span className="block text-[11.5px] text-[#525866]">
+                      {stat.label}
+                    </span>
+                    <span className="mt-1 block truncate font-mono text-[14px] font-medium text-[#F5F6F8] tabular">
+                      {stat.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Minimalist BOM Table */}
+              <div>
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-[13.5px] font-medium text-[#F5F6F8]">
+                    Bill of Materials
+                  </h3>
+                  <span className="font-mono text-[12px] text-[#E2A15F] tabular">
+                    PKR {totalPkr.toLocaleString()} · ${totalUsd.toFixed(2)}
                   </span>
                 </div>
-                <h1 className="mt-1.5 text-[22px] font-semibold tracking-[-0.025em] text-[#F4F6F9]">
-                  {blueprint.project_title}
-                </h1>
-                <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-[#868E9C]">
-                  {blueprint.summary}
-                </p>
-              </div>
-
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSoloInspectPart(null);
-                    setActiveTab("bench3d");
-                  }}
-                  className="btn-primary"
-                >
-                  <Box className="h-3.5 w-3.5" strokeWidth={1.8} />
-                  Load in 3D Bench
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Download Kit Strip */}
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] pt-3.5">
-              <span className="label-mono">Download Kit</span>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleDownloadPng}
-                  className="btn-secondary h-8 px-2.5 text-[12px]"
-                >
-                  <ImageIcon className="h-3.5 w-3.5 text-[#868E9C]" strokeWidth={1.7} />
-                  Diagram .PNG
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadSvg}
-                  className="btn-secondary h-8 px-2.5 text-[12px]"
-                >
-                  <Download className="h-3.5 w-3.5 text-[#868E9C]" strokeWidth={1.7} />
-                  Diagram .SVG
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadFirmware}
-                  className="btn-secondary h-8 px-2.5 text-[12px]"
-                >
-                  <Code2 className="h-3.5 w-3.5 text-[#868E9C]" strokeWidth={1.7} />
-                  Code ({blueprint.firmware_filename.endsWith(".c") ? ".c" : ".ino"})
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadBom}
-                  className="btn-secondary h-8 px-2.5 text-[12px]"
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5 text-[#868E9C]" strokeWidth={1.7} />
-                  BOM .CSV
-                </button>
-              </div>
-            </div>
-            {downloadNote && (
-              <p className="mt-2 font-mono text-[11px] text-[#10B981]">
-                {downloadNote}
-              </p>
-            )}
-          </div>
-
-          {/* Persistent Risk Meter */}
-          <RiskMeter
-            score={currentRiskScore}
-            unresolvedCritical={unresolvedCriticalCount}
-            cleared={clearedForPowerOn}
-            totalHazards={blueprint.hazards.length}
-            resolvedHazards={resolvedHazardIds.length}
-          />
-
-          {/* Segmented Sub-Tabs */}
-          <div className="panel overflow-hidden">
-            <div
-              role="tablist"
-              aria-label="Architect output tabs"
-              className="flex overflow-x-auto border-b border-white/[0.08] bg-[#090A0D] px-2"
-            >
-              {SUB_TABS.map((t) => {
-                const active = subTab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setSubTab(t.id)}
-                    className={`cursor-pointer whitespace-nowrap border-b-2 px-4 py-3 text-[12.5px] font-medium transition-colors ${
-                      active
-                        ? "border-[#00D4FF] text-[#F4F6F9]"
-                        : "border-transparent text-[#868E9C] hover:text-[#F4F6F9]"
-                    }`}
-                  >
-                    {t.label}
-                    <span className="ml-1.5 font-mono text-[10.5px] text-[#64748B] tabular">
-                      {t.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="p-5">
-              {/* SUB-TAB 1: SAFETY AUDIT */}
-              {subTab === "audit" && (
-                <div className="space-y-3">
-                  {blueprint.hazards.map((h) => {
-                    const resolved = resolvedHazardIds.includes(h.id);
-                    const dotColor = resolved
-                      ? "#10B981"
-                      : h.severity === "critical"
-                        ? "#EF4444"
-                        : h.severity === "warning"
-                          ? "#F59E0B"
-                          : "#00D4FF";
-                    const Icon =
-                      h.severity === "critical"
-                        ? AlertOctagon
-                        : h.severity === "warning"
-                          ? AlertTriangle
-                          : Info;
-
-                    return (
-                      <div
-                        key={h.id}
-                        className="rounded-md border border-white/[0.08] bg-[#090A0D] p-4"
-                      >
-                        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                          <div className="flex items-start gap-3">
-                            <Icon
-                              className="mt-0.5 h-4 w-4 shrink-0"
-                              style={{ color: dotColor }}
-                              strokeWidth={1.7}
-                            />
-                            <div>
-                              <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px]">
-                                <span
-                                  className="inline-flex items-center gap-1.5 uppercase"
-                                  style={{ color: dotColor }}
-                                >
-                                  <span
-                                    className="h-1.5 w-1.5 rounded-full"
-                                    style={{ backgroundColor: dotColor }}
-                                  />
-                                  {resolved ? "Addressed" : h.severity}
-                                </span>
-                                <span className="text-white/20">·</span>
-                                <span className="text-[#868E9C]">{h.category}</span>
-                                <span className="text-white/20">·</span>
-                                <span className="text-[#868E9C] tabular">
-                                  +{h.riskPoints} risk
-                                </span>
-                              </div>
-
-                              <h3
-                                className={`mt-1 text-[14px] font-medium ${
-                                  resolved
-                                    ? "text-[#868E9C] line-through"
-                                    : "text-[#F4F6F9]"
-                                }`}
-                              >
-                                {h.title}
-                              </h3>
-                              <p className="mt-1 text-[12.5px] leading-relaxed text-[#868E9C]">
-                                {h.description}
-                              </p>
-                              <div className="mt-2.5 rounded border border-white/[0.06] bg-[#0E1015] px-3 py-2 text-[12px]">
-                                <span className="mr-1.5 font-mono text-[11px] text-[#00D4FF]">
-                                  FIX:
-                                </span>
-                                <span className="text-[#E2E8F0]">{h.fix}</span>
-                              </div>
-                              <p className="mt-2 font-mono text-[11px] text-[#868E9C]">
-                                Pins: {h.affectedPins}
-                              </p>
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => toggleHazardResolved(h.id)}
-                            className={`btn-secondary shrink-0 h-8 px-3 text-[12px] ${
-                              resolved ? "border-[#10B981]/40 text-[#10B981]" : ""
-                            }`}
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.8} />
-                            {resolved ? "Resolved" : "Mark Addressed"}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* SUB-TAB 2: CIRCUIT MAP */}
-              {subTab === "circuit" && (
-                <CircuitMapSvg blueprint={blueprint} svgRef={circuitSvgRef} />
-              )}
-
-              {/* SUB-TAB 3: PINOUT TABLE */}
-              {subTab === "pinout" && (
-                <div className="overflow-x-auto rounded-md border border-white/[0.08]">
+                <div className="overflow-x-auto">
                   <table className="w-full min-w-[660px] border-collapse text-left">
                     <thead>
-                      <tr className="border-b border-white/[0.08] bg-[#090A0D]">
-                        <th className="label-mono px-3.5 py-2.5">Component Pin</th>
-                        <th className="label-mono px-3.5 py-2.5">MCU Pin</th>
-                        <th className="label-mono px-3.5 py-2.5">Wire</th>
-                        <th className="label-mono px-3.5 py-2.5">Voltage</th>
-                        <th className="label-mono px-3.5 py-2.5">Signal</th>
-                        <th className="label-mono px-3.5 py-2.5">Safety Note</th>
+                      <tr className="border-b border-white/[0.08] text-[12px] font-medium text-[#525866]">
+                        <th className="py-2.5 pr-4">Component</th>
+                        <th className="px-3 py-2.5">Qty</th>
+                        <th className="px-3 py-2.5">Load</th>
+                        <th className="px-3 py-2.5">PKR</th>
+                        <th className="px-3 py-2.5">USD</th>
+                        <th className="py-2.5 pl-3">Purpose</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/[0.06] text-[12px]">
-                      {blueprint.pinout_matrix.map((row, idx) => (
+                    <tbody className="divide-y divide-white/[0.06] text-[12.5px]">
+                      {blueprint.bom.map((item, idx) => (
                         <tr
-                          key={`${row.componentPin}-${idx}`}
-                          className="hover:bg-white/[0.02]"
+                          key={`${item.part}-${idx}`}
+                          className="transition-colors hover:bg-white/[0.02]"
                         >
-                          <td className="px-3.5 py-2.5 font-mono font-medium text-[#F4F6F9]">
-                            {row.componentPin}
-                          </td>
-                          <td className="px-3.5 py-2.5 font-mono font-medium text-[#00D4FF]">
-                            {row.mcuPin}
-                          </td>
-                          <td className="px-3.5 py-2.5 text-[#E2E8F0]">
-                            <span className="inline-flex items-center gap-2">
-                              <span
-                                className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/25"
-                                style={{ backgroundColor: wireSwatch(row.wireColor) }}
-                              />
-                              {row.wireColor}
+                          <td className="py-3 pr-4 font-medium text-[#F5F6F8]">
+                            {item.part}
+                            <span className="block font-mono text-[11px] font-normal text-[#525866]">
+                              {item.spec}
                             </span>
                           </td>
-                          <td className="px-3.5 py-2.5 font-mono text-[#F4F6F9] tabular">
-                            {row.voltage}
+                          <td className="px-3 py-3 font-mono text-[#E2A15F]">
+                            {item.quantity}
                           </td>
-                          <td
-                            className={`px-3.5 py-2.5 font-mono text-[11px] uppercase ${signalTone(
-                              row.signalType
-                            )}`}
-                          >
-                            {row.signalType}
+                          <td className="px-3 py-3 font-mono text-[#F5F6F8] tabular">
+                            {item.current_ma} mA
                           </td>
-                          <td className="px-3.5 py-2.5 text-[#868E9C]">
-                            {row.safetyNote}
+                          <td className="px-3 py-3 font-mono text-[#F5F6F8] tabular">
+                            {item.estimated_cost_pkr.toLocaleString()}
+                          </td>
+                          <td className="px-3 py-3 font-mono text-[#8E95A2] tabular">
+                            ${item.estimated_cost_usd.toFixed(2)}
+                          </td>
+                          <td className="py-3 pl-3 text-[#8E95A2]">
+                            {item.purpose}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              )}
+              </div>
 
-              {/* SUB-TAB 4: BOM & POWER */}
-              {subTab === "bom" && (
-                <div className="space-y-6">
-                  {/* Power & Battery Runtime */}
-                  <div className="rounded-md border border-white/[0.08] bg-[#090A0D] p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="label-mono inline-flex items-center gap-2 text-[#F4F6F9]">
-                        <BatteryCharging className="h-3.5 w-3.5 text-[#00D4FF]" strokeWidth={1.7} />
-                        Power Budget &amp; Battery Runtime
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#868E9C]">
-                        <span
-                          className="h-1.5 w-1.5 rounded-full"
-                          style={{
-                            backgroundColor: blueprint.power_budget.usb_safe
-                              ? "#10B981"
-                              : "#F59E0B",
-                          }}
-                        />
-                        {blueprint.power_budget.usb_safe
-                          ? "USB 500mA Safe"
-                          : "External Supply Required"}
-                      </span>
-                    </div>
-
-                    <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                      <div className="panel-inset px-3 py-2.5">
-                        <span className="label-mono block text-[10px]">Idle Draw</span>
-                        <span className="mt-1 block font-mono text-[16px] font-semibold text-[#F4F6F9] tabular">
-                          {blueprint.power_budget.total_ma_idle} mA
-                        </span>
-                      </div>
-                      <div className="panel-inset px-3 py-2.5">
-                        <span className="label-mono block text-[10px]">Peak Load</span>
-                        <span className="mt-1 block font-mono text-[16px] font-semibold text-[#00D4FF] tabular">
-                          {blueprint.power_budget.total_ma_peak} mA
-                        </span>
-                      </div>
-                      <div className="panel-inset px-3 py-2.5">
-                        <span className="label-mono block text-[10px]">Est. Runtime</span>
-                        <span className="mt-1 block font-mono text-[16px] font-semibold text-[#10B981] tabular">
-                          ~{blueprint.power_budget.estimated_runtime_hours} h
-                        </span>
-                      </div>
-                      <div className="panel-inset px-3 py-2.5">
-                        <span className="label-mono block text-[10px]">Recommended Supply</span>
-                        <span className="mt-1 block truncate text-[12px] font-medium text-[#F4F6F9]">
-                          {blueprint.power_budget.recommended_battery}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Bill of Materials */}
-                  <div>
-                    <div className="mb-2.5 flex items-center justify-between">
-                      <h3 className="label-mono text-[#F4F6F9]">
-                        Bill of Materials (PKR &amp; USD)
-                      </h3>
-                      <span className="font-mono text-[11.5px] text-[#00D4FF] tabular">
-                        Total: PKR {totalPkr.toLocaleString()} · ${totalUsd.toFixed(2)}
-                      </span>
-                    </div>
-                    <div className="overflow-x-auto rounded-md border border-white/[0.08]">
-                      <table className="w-full min-w-[660px] border-collapse text-left">
-                        <thead>
-                          <tr className="border-b border-white/[0.08] bg-[#090A0D]">
-                            <th className="label-mono px-3 py-2.5">Component</th>
-                            <th className="label-mono px-3 py-2.5">Qty</th>
-                            <th className="label-mono px-3 py-2.5">Load</th>
-                            <th className="label-mono px-3 py-2.5">PKR</th>
-                            <th className="label-mono px-3 py-2.5">USD</th>
-                            <th className="label-mono px-3 py-2.5">Purpose</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/[0.06] text-[12px]">
-                          {blueprint.bom.map((item, idx) => (
-                            <tr
-                              key={`${item.part}-${idx}`}
-                              className="hover:bg-white/[0.02]"
-                            >
-                              <td className="px-3 py-2.5 font-medium text-[#F4F6F9]">
-                                {item.part}
-                                <span className="block font-mono text-[10.5px] text-[#868E9C]">
-                                  {item.spec}
-                                </span>
-                              </td>
-                              <td className="px-3 py-2.5 font-mono text-[#00D4FF]">
-                                {item.quantity}
-                              </td>
-                              <td className="px-3 py-2.5 font-mono text-[#F4F6F9] tabular">
-                                {item.current_ma} mA
-                              </td>
-                              <td className="px-3 py-2.5 font-mono text-[#F4F6F9] tabular">
-                                {item.estimated_cost_pkr.toLocaleString()}
-                              </td>
-                              <td className="px-3 py-2.5 font-mono text-[#868E9C] tabular">
-                                ${item.estimated_cost_usd.toFixed(2)}
-                              </td>
-                              <td className="px-3 py-2.5 text-[#868E9C]">
-                                {item.purpose}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  {/* Mermaid Block Diagram */}
-                  <div>
-                    <h3 className="label-mono mb-2.5 text-[#F4F6F9]">
-                      System Wiring Block Diagram
-                    </h3>
-                    <MermaidDiagram chart={blueprint.mermaid_diagram} />
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-TAB 5: FIRMWARE & CHECKLIST */}
-              {subTab === "firmware" && (
-                <div className="space-y-6">
-                  <div>
-                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-[12px] font-medium text-[#00D4FF]">
-                        {blueprint.firmware_filename ||
-                          blueprint.starter_firmware.filename}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={handleCopyFirmware}
-                          className="btn-secondary h-8 px-3 text-[11.5px]"
-                        >
-                          {copiedCode ? (
-                            <>
-                              <Check className="h-3.5 w-3.5 text-[#10B981]" />
-                              Copied
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" strokeWidth={1.7} />
-                              Copy
-                            </>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleDownloadFirmware}
-                          className="btn-secondary h-8 px-3 text-[11.5px]"
-                        >
-                          <Download className="h-3.5 w-3.5" strokeWidth={1.7} />
-                          Download
-                        </button>
-                      </div>
-                    </div>
-                    <pre className="overflow-x-auto rounded-md border border-white/[0.08] bg-[#07080A] p-4 font-mono text-[12px] leading-relaxed text-[#E2E8F0]">
-                      <code>
-                        {blueprint.starter_code || blueprint.starter_firmware.code}
-                      </code>
-                    </pre>
-                  </div>
-
-                  <div>
-                    <div className="mb-2.5 flex items-center justify-between">
-                      <h3 className="label-mono inline-flex items-center gap-2 text-[#F4F6F9]">
-                        <ClipboardList className="h-3.5 w-3.5 text-[#00D4FF]" strokeWidth={1.7} />
-                        Ordered Bring-Up Checklist
-                      </h3>
-                      <span className="font-mono text-[11px] text-[#868E9C] tabular">
-                        {completedStepIds.length}/{blueprint.bringup_checklist.length} done
-                      </span>
-                    </div>
-                    <div className="space-y-2">
-                      {blueprint.bringup_checklist
-                        .slice()
-                        .sort((a, b) => a.order - b.order)
-                        .map((step) => {
-                          const done = completedStepIds.includes(step.id);
-                          return (
-                            <label
-                              key={step.id}
-                              className="flex cursor-pointer items-start gap-3 rounded-md border border-white/[0.08] bg-[#090A0D] p-3.5 transition-colors hover:border-white/[0.15]"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={done}
-                                onChange={() => toggleStepCompleted(step.id)}
-                                className="mt-1 h-4 w-4 cursor-pointer accent-[#00D4FF]"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px]">
-                                  <span className="text-[#00D4FF]">
-                                    {String(step.order).padStart(2, "0")}
-                                  </span>
-                                  <span className="rounded border border-white/[0.08] bg-[#151821] px-1.5 py-0.5 text-[9.5px] text-[#868E9C]">
-                                    {step.powerState.replace("_", " ")}
-                                  </span>
-                                </div>
-                                <p
-                                  className={`mt-1 text-[13px] font-medium ${
-                                    done
-                                      ? "text-[#868E9C] line-through"
-                                      : "text-[#F4F6F9]"
-                                  }`}
-                                >
-                                  {step.title}
-                                </p>
-                                <p className="mt-0.5 text-[12px] text-[#868E9C]">
-                                  {step.instruction}
-                                </p>
-                                <p className="mt-1 font-mono text-[11px] text-[#10B981]">
-                                  Expected: {step.expectedResult}
-                                </p>
-                              </div>
-                            </label>
-                          );
-                        })}
-                    </div>
-                  </div>
-                </div>
-              )}
+              {/* System Block Diagram */}
+              <div>
+                <h3 className="mb-3 text-[13.5px] font-medium text-[#F5F6F8]">
+                  System Block Diagram
+                </h3>
+                <MermaidDiagram chart={blueprint.mermaid_diagram} />
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* Hidden SVG mount so PNG/SVG export always works from any sub-tab */}
+          {/* SUB-TAB 5: FIRMWARE & CHECKLIST */}
+          {subTab === "firmware" && (
+            <div className="space-y-8">
+              <div>
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <span className="font-mono text-[12.5px] text-[#E2A15F]">
+                    {blueprint.firmware_filename ||
+                      blueprint.starter_firmware.filename}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleCopyFirmware}
+                      className="btn-ghost h-8 px-2.5 text-[12px]"
+                    >
+                      {copiedCode ? (
+                        <>
+                          <Check
+                            className="h-3.5 w-3.5 text-[#34D399]"
+                            strokeWidth={1.6}
+                          />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
+                          Copy
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadFirmware}
+                      className="btn-secondary h-8 px-3 text-[12px]"
+                    >
+                      <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      Download
+                    </button>
+                  </div>
+                </div>
+                <pre className="overflow-x-auto rounded-xl border border-white/[0.07] bg-[#0A0C10] p-4 font-mono text-[12px] leading-relaxed text-[#E4E7EC]">
+                  <code>
+                    {blueprint.starter_code || blueprint.starter_firmware.code}
+                  </code>
+                </pre>
+              </div>
+
+              <div>
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-[13.5px] font-medium text-[#F5F6F8]">
+                    Bring-Up Sequence
+                  </h3>
+                  <span className="font-mono text-[11.5px] text-[#8E95A2] tabular">
+                    {completedStepIds.length}/{blueprint.bringup_checklist.length}{" "}
+                    verified
+                  </span>
+                </div>
+                <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
+                  {blueprint.bringup_checklist
+                    .slice()
+                    .sort((a, b) => a.order - b.order)
+                    .map((step) => {
+                      const done = completedStepIds.includes(step.id);
+                      return (
+                        <label
+                          key={step.id}
+                          className="flex cursor-pointer items-start gap-3 py-3.5 transition-colors hover:bg-white/[0.015]"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={done}
+                            onChange={() => toggleStepCompleted(step.id)}
+                            className="mt-1 h-4 w-4 cursor-pointer accent-[#E2A15F]"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-[11px] text-[#E2A15F]">
+                                {String(step.order).padStart(2, "0")}
+                              </span>
+                              <span
+                                className={`text-[13.5px] font-medium ${
+                                  done
+                                    ? "text-[#525866] line-through"
+                                    : "text-[#F5F6F8]"
+                                }`}
+                              >
+                                {step.title}
+                              </span>
+                              <span className="font-mono text-[10.5px] text-[#525866]">
+                                {step.powerState.replace("_", " ")}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[12.5px] text-[#8E95A2]">
+                              {step.instruction}
+                            </p>
+                            <p className="mt-1 font-mono text-[11.5px] text-[#34D399]">
+                              Expected: {step.expectedResult}
+                            </p>
+                          </div>
+                        </label>
+                      );
+                    })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Hidden SVG mount so PNG/SVG export works seamlessly from any sub-tab */}
           {subTab !== "circuit" && (
             <div className="sr-only" aria-hidden="true">
               <CircuitMapSvg blueprint={blueprint} svgRef={circuitSvgRef} />
             </div>
           )}
-        </section>
-      </div>
+        </div>
+      </section>
     </div>
   );
 }

@@ -29,10 +29,10 @@ function clamp01(v: number): number {
 }
 
 /**
- * Ultra-smooth 3D Embedded & Robotics World with Catmull-Rom spline drone camera path.
- * - Single rAF loop with frame-rate-independent exponential damping (60/90/120/144Hz smooth)
- * - Zero React re-renders during scroll (syncs overlays directly via onFrameProgress)
- * - Capped DPR (<= 1.25), stencil disabled, zero per-frame allocations, auto-paused offscreen/hidden
+ * Flagship Obsidian, Titanium & Machined Copper 3D Embedded & Robotics World.
+ * - Continuous C2 Catmull-Rom spline drone camera + exponential damping
+ * - Zero React re-renders during scroll (frame-synced via onFrameProgress)
+ * - DPR capped (<= 1.25), stencil off, zero per-frame allocations, auto-paused offscreen/hidden
  */
 export function DroneCircuitScene({
   scrollProgressRef,
@@ -73,15 +73,15 @@ export function DroneCircuitScene({
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.14;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.display = "block";
     renderer.domElement.style.transform = "translateZ(0)";
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x07080a);
-    scene.fog = new THREE.FogExp2(0x07080a, 0.036);
+    scene.background = new THREE.Color(0x060709);
+    scene.fog = new THREE.FogExp2(0x060709, 0.036);
 
     const camera = new THREE.PerspectiveCamera(
       36,
@@ -90,7 +90,6 @@ export function DroneCircuitScene({
       70
     );
 
-    // Studio metallic reflections via RoomEnvironment (zero external HDRI)
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envTarget = pmrem.fromScene(roomEnv, 0.04);
@@ -98,25 +97,25 @@ export function DroneCircuitScene({
     roomEnv.dispose();
     pmrem.dispose();
 
-    // Precision architectural studio lighting
-    scene.add(new THREE.HemisphereLight(0xdce8f8, 0x0b0e14, 0.72));
-    const keyLight = new THREE.DirectionalLight(0xf4f8ff, 2.1);
+    // Studio rim lighting — ceramic white key + warm machined copper rim
+    scene.add(new THREE.HemisphereLight(0xebeef4, 0x090a0e, 0.72));
+    const keyLight = new THREE.DirectionalLight(0xf5f6f8, 2.15);
     keyLight.position.set(5.5, 9.0, 5.0);
     scene.add(keyLight);
 
-    const cyanRim = new THREE.DirectionalLight(0x00d4ff, 1.05);
-    cyanRim.position.set(-6.0, 4.2, -5.0);
-    scene.add(cyanRim);
+    const copperRim = new THREE.DirectionalLight(0xe2a15f, 1.25);
+    copperRim.position.set(-6.0, 4.2, -5.0);
+    scene.add(copperRim);
 
-    const copperFill = new THREE.PointLight(0xd98a4e, 1.5, 16);
-    copperFill.position.set(3.2, 2.4, -2.6);
-    scene.add(copperFill);
+    const titaniumFill = new THREE.PointLight(0xd9dde6, 1.3, 18);
+    titaniumFill.position.set(3.4, 2.6, -2.8);
+    scene.add(titaniumFill);
 
     const mats = createSharedMaterials();
     const world = new THREE.Group();
     scene.add(world);
 
-    // Dark anodized wafer plane
+    // Optical wafer plane
     const waferTex = createEsdMatTexture();
     const waferMat = new THREE.MeshStandardMaterial({
       map: waferTex,
@@ -128,19 +127,19 @@ export function DroneCircuitScene({
     wafer.position.y = -0.02;
     world.add(wafer);
 
-    // Machined PCB mother-carrier deck
+    // Machined anodized PCB mother-carrier deck
     const carrier = new THREE.Mesh(
       createBeveledBox(8.6, 0.12, 6.2, 0.04),
       new THREE.MeshStandardMaterial({
-        color: 0x0b0e14,
-        roughness: 0.5,
-        metalness: 0.35,
+        color: 0x0b0d12,
+        roughness: 0.48,
+        metalness: 0.38,
       })
     );
     carrier.position.set(0.5, 0.04, 0.05);
     world.add(carrier);
 
-    const railMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+    const railMat = new THREE.MeshBasicMaterial({ color: 0x252932 });
     const borderTop = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.014, 0.03), railMat);
     borderTop.position.set(0.5, 0.105, -2.85);
     const borderBot = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.014, 0.03), railMat);
@@ -151,11 +150,11 @@ export function DroneCircuitScene({
     const mcu = buildModularComponent("esp32", mats);
     mcu.group.position.set(0.2, 0.1, 0.15);
     for (const led of mcu.statusLeds) {
-      led.color.setHex(0x00d4ff);
+      led.color.setHex(0xe2a15f);
     }
     world.add(mcu.group);
 
-    // === 2. MINI ROVER CHASSIS + ULTRASONIC TURRET ===
+    // === 2. ARTICULATED ULTRASONIC ROBOTICS TURRET ===
     const rover = new THREE.Group();
     rover.position.set(3.0, 0.1, -0.55);
     rover.rotation.y = -0.45;
@@ -163,7 +162,7 @@ export function DroneCircuitScene({
 
     const chassis = new THREE.Mesh(
       createBeveledBox(2.2, 0.16, 2.55, 0.04),
-      new THREE.MeshStandardMaterial({ color: 0x11151f, roughness: 0.44, metalness: 0.42 })
+      new THREE.MeshStandardMaterial({ color: 0x12151b, roughness: 0.44, metalness: 0.44 })
     );
     chassis.position.y = 0.28;
     rover.add(chassis);
@@ -196,7 +195,7 @@ export function DroneCircuitScene({
     ultrasonic.group.position.set(0, 0.26, 0.08);
     turretPivot.add(ultrasonic.group);
 
-    // === 3. GLOWING 0.96" I2C OLED TELEMETRY MODULE ===
+    // === 3. LIVE OLED TELEMETRY MICRO-SCREEN ===
     const oled = buildModularComponent("oled", mats);
     oled.group.position.set(-2.25, 0.1, 1.25);
     oled.group.rotation.y = 0.28;
@@ -206,12 +205,12 @@ export function DroneCircuitScene({
     }
     world.add(oled.group);
 
-    // === 4. L298N MOTOR DRIVER & BUCK REGULATOR ===
+    // === 4. L298N HEATSINK DRIVER & BUCK REGULATOR ===
     const l298n = buildModularComponent("l298n", mats);
     l298n.group.position.set(-2.3, 0.1, -1.25);
     l298n.group.rotation.y = 0.12;
     for (const led of l298n.statusLeds) {
-      led.color.setHex(0x10b981);
+      led.color.setHex(0x34d399);
     }
     world.add(l298n.group);
 
@@ -220,7 +219,7 @@ export function DroneCircuitScene({
     buck.group.rotation.y = -0.18;
     world.add(buck.group);
 
-    // === 5. INSTANCED WAFER PIN BUS ARRAYS ===
+    // === 5. INSTANCED GOLD PIN BUS RAILS ===
     const busPinCount = 48;
     const busInst = new THREE.InstancedMesh(
       new THREE.CylinderGeometry(0.018, 0.018, 0.26, 6),
@@ -238,8 +237,8 @@ export function DroneCircuitScene({
     busInst.instanceMatrix.needsUpdate = true;
     world.add(busInst);
 
-    // === 6. RECESSED PCB TRACE LINES + ANIMATED CYAN/COPPER PULSES ===
-    const traceDefs: { pts: THREE.Vector3[]; color: number; speed: number; phase: number }[] = [
+    // === 6. ROUTED COPPER & CERAMIC-WHITE SIGNAL TRACES ===
+    const traceDefs: { pts: THREE.Vector3[]; isCopper: boolean; speed: number; phase: number }[] = [
       {
         pts: [
           new THREE.Vector3(1.1, 0.13, 0.55),
@@ -247,8 +246,8 @@ export function DroneCircuitScene({
           new THREE.Vector3(2.2, 0.13, 0.1),
           new THREE.Vector3(2.6, 0.35, -0.3),
         ],
-        color: 0x00d4ff,
-        speed: 0.32,
+        isCopper: true,
+        speed: 0.3,
         phase: 0.0,
       },
       {
@@ -258,8 +257,8 @@ export function DroneCircuitScene({
           new THREE.Vector3(-1.8, 0.13, 1.15),
           new THREE.Vector3(-2.1, 0.22, 1.15),
         ],
-        color: 0x00d4ff,
-        speed: 0.28,
+        isCopper: false,
+        speed: 0.26,
         phase: 0.38,
       },
       {
@@ -269,7 +268,7 @@ export function DroneCircuitScene({
           new THREE.Vector3(-1.75, 0.13, -1.05),
           new THREE.Vector3(-2.1, 0.26, -1.05),
         ],
-        color: 0xd98a4e,
+        isCopper: true,
         speed: 0.24,
         phase: 0.65,
       },
@@ -280,7 +279,7 @@ export function DroneCircuitScene({
           new THREE.Vector3(2.2, 0.13, 1.72),
           new THREE.Vector3(2.55, 0.2, 1.78),
         ],
-        color: 0xd98a4e,
+        isCopper: true,
         speed: 0.26,
         phase: 0.18,
       },
@@ -291,7 +290,7 @@ export function DroneCircuitScene({
           new THREE.Vector3(-0.3, 0.115, 2.0),
           new THREE.Vector3(0.2, 0.13, 1.95),
         ],
-        color: 0x00d4ff,
+        isCopper: false,
         speed: 0.22,
         phase: 0.52,
       },
@@ -302,44 +301,41 @@ export function DroneCircuitScene({
           new THREE.Vector3(0.95, 0.115, -1.85),
           new THREE.Vector3(0.2, 0.13, -1.7),
         ],
-        color: 0xd98a4e,
+        isCopper: true,
         speed: 0.25,
         phase: 0.82,
       },
     ];
 
     const pulses: PulseRunner[] = [];
-    const pulseGeo = new THREE.SphereGeometry(0.055, 8, 8);
-    const cyanTraceMat = new THREE.MeshStandardMaterial({
-      color: 0x00d4ff,
-      emissive: 0x00d4ff,
-      emissiveIntensity: 0.34,
-      roughness: 0.35,
-      metalness: 0.65,
-    });
+    const pulseGeo = new THREE.SphereGeometry(0.052, 8, 8);
     const copperTraceMat = new THREE.MeshStandardMaterial({
-      color: 0xd98a4e,
-      emissive: 0xd98a4e,
-      emissiveIntensity: 0.3,
-      roughness: 0.35,
+      color: 0xe2a15f,
+      emissive: 0xe2a15f,
+      emissiveIntensity: 0.34,
+      roughness: 0.34,
+      metalness: 0.72,
+    });
+    const whiteTraceMat = new THREE.MeshStandardMaterial({
+      color: 0xd0d5de,
+      emissive: 0xf5f6f8,
+      emissiveIntensity: 0.18,
+      roughness: 0.36,
       metalness: 0.65,
     });
-    const cyanPulseMat = new THREE.MeshBasicMaterial({ color: 0x00d4ff });
-    const copperPulseMat = new THREE.MeshBasicMaterial({ color: 0xd98a4e });
+    const copperPulseMat = new THREE.MeshBasicMaterial({ color: 0xe2a15f });
+    const whitePulseMat = new THREE.MeshBasicMaterial({ color: 0xf5f6f8 });
 
     for (const def of traceDefs) {
       const curve = new THREE.CatmullRomCurve3(def.pts, false, "catmullrom", 0.25);
-      const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.022, 5, false);
+      const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.021, 5, false);
       world.add(
-        new THREE.Mesh(
-          tubeGeo,
-          def.color === 0x00d4ff ? cyanTraceMat : copperTraceMat
-        )
+        new THREE.Mesh(tubeGeo, def.isCopper ? copperTraceMat : whiteTraceMat)
       );
 
       const pulseMesh = new THREE.Mesh(
         pulseGeo,
-        def.color === 0x00d4ff ? cyanPulseMat : copperPulseMat
+        def.isCopper ? copperPulseMat : whitePulseMat
       );
       world.add(pulseMesh);
       pulses.push({
@@ -350,14 +346,13 @@ export function DroneCircuitScene({
       });
     }
 
-    // Continuous C2-smooth Catmull-Rom drone flight splines (no jerky piecewise joints)
     const cameraSpline = new THREE.CatmullRomCurve3(
       [
-        new THREE.Vector3(6.2, 5.1, 7.6),   // Beat 1: High establishing shot
-        new THREE.Vector3(3.3, 2.75, 4.7),  // Swooping down over ESP32
-        new THREE.Vector3(-2.1, 1.65, 3.6), // Beat 2: Low drone flyover across pins & OLED
-        new THREE.Vector3(-0.6, 2.0, -2.2), // Smooth arc behind carrier
-        new THREE.Vector3(2.9, 2.05, -3.4), // Beat 3: Orbit close-up on rover & OLED
+        new THREE.Vector3(6.2, 5.1, 7.6),
+        new THREE.Vector3(3.3, 2.75, 4.7),
+        new THREE.Vector3(-2.1, 1.65, 3.6),
+        new THREE.Vector3(-0.6, 2.0, -2.2),
+        new THREE.Vector3(2.9, 2.05, -3.4),
       ],
       false,
       "centripetal",
@@ -399,7 +394,6 @@ export function DroneCircuitScene({
     };
     window.addEventListener("resize", onResize, { passive: true });
 
-    // Pre-allocated vectors (zero per-frame allocations)
     const camPos = new THREE.Vector3();
     const camTarget = new THREE.Vector3();
 
@@ -408,7 +402,6 @@ export function DroneCircuitScene({
     let lastNow = performance.now();
     let rafId = 0;
 
-    // Paint initial frame immediately
     cameraSpline.getPoint(smoothedScroll, camPos);
     targetSpline.getPoint(smoothedScroll, camTarget);
     camera.position.copy(camPos);
@@ -426,35 +419,29 @@ export function DroneCircuitScene({
       lastNow = now;
       elapsed += dt;
 
-      // Frame-rate-independent exponential smoothing (butter smooth at 60/120/144Hz)
       const targetSp = clamp01(scrollProgressRef.current);
       const scrollAlpha = 1 - Math.exp(-8.5 * dt);
       const diff = targetSp - smoothedScroll;
-      smoothedScroll = Math.abs(diff) < 0.00015 ? targetSp : smoothedScroll + diff * scrollAlpha;
+      smoothedScroll =
+        Math.abs(diff) < 0.00015 ? targetSp : smoothedScroll + diff * scrollAlpha;
 
       const ptrAlpha = 1 - Math.exp(-5.5 * dt);
       pointer.sx += (pointer.tx - pointer.sx) * ptrAlpha;
       pointer.sy += (pointer.ty - pointer.sy) * ptrAlpha;
 
-      // Sample continuous C2 drone spline (getPoint is O(1) vs getPointAt arc-length search!)
       const u = clamp01(smoothedScroll);
       cameraSpline.getPoint(u, camPos);
       targetSpline.getPoint(u, camTarget);
 
-      // Subtle alive camera drift + pointer parallax
       camPos.x += pointer.sx * 0.32 + Math.sin(elapsed * 0.45) * 0.11;
       camPos.y += -pointer.sy * 0.18 + Math.cos(elapsed * 0.35) * 0.06;
 
       camera.position.copy(camPos);
       camera.lookAt(camTarget);
-
-      // Sync Beat 1 / 2 / 3 overlays & progress bar in exact frame lockstep (0 React re-renders)
       onFrameProgressRef.current?.(u);
 
-      // Ultrasonic turret gentle scanning sweep
       turretPivot.rotation.y = Math.sin(elapsed * 0.9) * 0.48;
 
-      // Signal pulses along recessed traces (fast O(1) getPoint, wrapped safely in [0, 1))
       for (let i = 0; i < pulses.length; i++) {
         const p = pulses[i];
         const pu = (((elapsed * p.speed + p.phase) % 1) + 1) % 1;
@@ -474,10 +461,10 @@ export function DroneCircuitScene({
       waferTex.dispose();
       waferMat.dispose();
       pulseGeo.dispose();
-      cyanTraceMat.dispose();
       copperTraceMat.dispose();
-      cyanPulseMat.dispose();
+      whiteTraceMat.dispose();
       copperPulseMat.dispose();
+      whitePulseMat.dispose();
       disposeObject3D(world, mats);
       mats.dispose();
       renderer.dispose();
@@ -492,9 +479,9 @@ export function DroneCircuitScene({
       <div
         className="absolute inset-0"
         style={{
-          backgroundColor: "#07080A",
+          backgroundColor: "#060709",
           backgroundImage:
-            "linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px)",
+            "linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)",
           backgroundSize: "48px 48px",
         }}
       />

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { BatteryCharging, Lightbulb, Zap } from "lucide-react";
 import {
   calculateBatteryRuntime,
   calculateLedResistor,
@@ -23,7 +22,7 @@ function ResistorSvg({
   label: string;
 }) {
   return (
-    <div className="panel-inset flex flex-col items-center gap-1.5 p-3">
+    <div className="flex flex-col items-center gap-1.5 rounded-lg border border-white/[0.07] bg-[#0A0C10] p-3">
       <svg
         viewBox="0 0 220 56"
         className="h-[44px] w-full max-w-[200px]"
@@ -34,7 +33,7 @@ function ResistorSvg({
           y1="28"
           x2="212"
           y2="28"
-          stroke="#94A3B8"
+          stroke="#8E95A2"
           strokeWidth="3.5"
           strokeLinecap="round"
         />
@@ -53,10 +52,10 @@ function ResistorSvg({
         <rect x="114" y="10" width="12" height="36" fill={bands[2].hex} />
         <rect x="148" y="10" width="10" height="36" fill={bands[3].hex} />
       </svg>
-      <span className="font-mono text-[11.5px] font-semibold text-[#F4F6F9]">
+      <span className="font-mono text-[11.5px] font-medium text-[#F5F6F8]">
         {label}
       </span>
-      <span className="text-center text-[10px] text-[#868E9C]">
+      <span className="text-center text-[10.5px] text-[#525866]">
         {bands[0].name} · {bands[1].name} · {bands[2].name} · {bands[3].name}
       </span>
     </div>
@@ -82,29 +81,31 @@ export function LabTools() {
   const batRes = calculateBatteryRuntime(capMah, idleMa, peakMa, dutyPct);
 
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* 1. Voltage Divider + Color Code */}
-        <section className="panel space-y-4 p-4">
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* 1. Voltage Divider */}
+        <section className="space-y-4 rounded-xl border border-white/[0.07] bg-[#0A0C10] p-4">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="inline-flex items-center gap-2 text-[14px] font-semibold text-[#F4F6F9]">
-              <Zap className="h-4 w-4 text-[#00D4FF]" strokeWidth={1.8} />
+            <h3 className="text-[14px] font-semibold text-[#F5F6F8]">
               Voltage Divider
             </h3>
-            <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-[#868E9C]">
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#8E95A2]">
               <span
                 className="h-1.5 w-1.5 rounded-full"
                 style={{
-                  backgroundColor: divRes.safeFor3v3 ? "#10B981" : "#EF4444",
+                  backgroundColor: divRes.safeFor3v3 ? "#34D399" : "#E5534B",
                 }}
               />
-              {divRes.safeFor3v3 ? "3.3V GPIO Safe" : "Check Output"}
+              {divRes.safeFor3v3 ? "3.3V GPIO Safe" : "Check Range"}
             </span>
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
             <div>
-              <label className="label-mono mb-1 block" htmlFor="div-vin">
+              <label
+                className="mb-1 block text-[11.5px] text-[#525866]"
+                htmlFor="div-vin"
+              >
                 Vin (V)
               </label>
               <input
@@ -115,11 +116,14 @@ export function LabTools() {
                 max="30"
                 value={vin}
                 onChange={(e) => setVin(Number(e.target.value) || 0)}
-                className="input-clean h-9 w-full px-2.5 font-mono text-[13px]"
+                className="input-field h-9 w-full px-2.5 font-mono text-[13px]"
               />
             </div>
             <div>
-              <label className="label-mono mb-1 block" htmlFor="div-r1">
+              <label
+                className="mb-1 block text-[11.5px] text-[#525866]"
+                htmlFor="div-r1"
+              >
                 R1 Top (Ω)
               </label>
               <input
@@ -129,11 +133,14 @@ export function LabTools() {
                 min="10"
                 value={r1}
                 onChange={(e) => setR1(Number(e.target.value) || 10)}
-                className="input-clean h-9 w-full px-2.5 font-mono text-[13px]"
+                className="input-field h-9 w-full px-2.5 font-mono text-[13px]"
               />
             </div>
             <div>
-              <label className="label-mono mb-1 block" htmlFor="div-r2">
+              <label
+                className="mb-1 block text-[11.5px] text-[#525866]"
+                htmlFor="div-r2"
+              >
                 R2 GND (Ω)
               </label>
               <input
@@ -143,21 +150,21 @@ export function LabTools() {
                 min="10"
                 value={r2}
                 onChange={(e) => setR2(Number(e.target.value) || 10)}
-                className="input-clean h-9 w-full px-2.5 font-mono text-[13px]"
+                className="input-field h-9 w-full px-2.5 font-mono text-[13px]"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="panel-inset p-3">
-              <span className="label-mono">Output Vout</span>
-              <p className="mt-0.5 font-mono text-[22px] font-semibold text-[#00D4FF] tabular">
+          <div className="grid grid-cols-2 divide-x divide-white/[0.07] border-y border-white/[0.07] py-2.5">
+            <div className="pr-3">
+              <span className="block text-[11px] text-[#525866]">Output Vout</span>
+              <p className="mt-0.5 font-mono text-[20px] font-medium text-[#E2A15F] tabular">
                 {divRes.vout} V
               </p>
             </div>
-            <div className="panel-inset p-3">
-              <span className="label-mono">Current</span>
-              <p className="mt-0.5 font-mono text-[22px] font-semibold text-[#F4F6F9] tabular">
+            <div className="pl-3.5">
+              <span className="block text-[11px] text-[#525866]">Current</span>
+              <p className="mt-0.5 font-mono text-[20px] font-medium text-[#F5F6F8] tabular">
                 {divRes.currentMa} mA
               </p>
             </div>
@@ -175,21 +182,23 @@ export function LabTools() {
           </div>
         </section>
 
-        {/* 2. LED Current-Limiting Resistor */}
-        <section className="panel space-y-4 p-4">
+        {/* 2. LED Resistor */}
+        <section className="space-y-4 rounded-xl border border-white/[0.07] bg-[#0A0C10] p-4">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="inline-flex items-center gap-2 text-[14px] font-semibold text-[#F4F6F9]">
-              <Lightbulb className="h-4 w-4 text-[#00D4FF]" strokeWidth={1.8} />
+            <h3 className="text-[14px] font-semibold text-[#F5F6F8]">
               LED Resistor (E24)
             </h3>
-            <span className="font-mono text-[10.5px] text-[#868E9C]">
+            <span className="font-mono text-[11px] text-[#525866]">
               4-Band IEC
             </span>
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
             <div>
-              <label className="label-mono mb-1 block" htmlFor="led-vs">
+              <label
+                className="mb-1 block text-[11.5px] text-[#525866]"
+                htmlFor="led-vs"
+              >
                 Supply (V)
               </label>
               <input
@@ -198,11 +207,14 @@ export function LabTools() {
                 step="0.1"
                 value={ledVs}
                 onChange={(e) => setLedVs(Number(e.target.value) || 0)}
-                className="input-clean h-9 w-full px-2.5 font-mono text-[13px]"
+                className="input-field h-9 w-full px-2.5 font-mono text-[13px]"
               />
             </div>
             <div>
-              <label className="label-mono mb-1 block" htmlFor="led-vf">
+              <label
+                className="mb-1 block text-[11.5px] text-[#525866]"
+                htmlFor="led-vf"
+              >
                 LED Vf (V)
               </label>
               <input
@@ -211,11 +223,14 @@ export function LabTools() {
                 step="0.1"
                 value={ledVf}
                 onChange={(e) => setLedVf(Number(e.target.value) || 0)}
-                className="input-clean h-9 w-full px-2.5 font-mono text-[13px]"
+                className="input-field h-9 w-full px-2.5 font-mono text-[13px]"
               />
             </div>
             <div>
-              <label className="label-mono mb-1 block" htmlFor="led-ma">
+              <label
+                className="mb-1 block text-[11.5px] text-[#525866]"
+                htmlFor="led-ma"
+              >
                 Target (mA)
               </label>
               <input
@@ -224,27 +239,27 @@ export function LabTools() {
                 step="1"
                 value={ledMa}
                 onChange={(e) => setLedMa(Number(e.target.value) || 1)}
-                className="input-clean h-9 w-full px-2.5 font-mono text-[13px]"
+                className="input-field h-9 w-full px-2.5 font-mono text-[13px]"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="panel-inset p-3">
-              <span className="label-mono">E24 Std</span>
-              <p className="mt-0.5 font-mono text-[18px] font-semibold text-[#00D4FF]">
+          <div className="grid grid-cols-3 divide-x divide-white/[0.07] border-y border-white/[0.07] py-2.5">
+            <div className="pr-2">
+              <span className="block text-[11px] text-[#525866]">E24 Std</span>
+              <p className="mt-0.5 font-mono text-[17px] font-medium text-[#E2A15F]">
                 {formatOhms(ledRes.standardOhms)}
               </p>
             </div>
-            <div className="panel-inset p-3">
-              <span className="label-mono">Actual I</span>
-              <p className="mt-0.5 font-mono text-[18px] font-semibold text-[#10B981] tabular">
+            <div className="px-2.5">
+              <span className="block text-[11px] text-[#525866]">Actual I</span>
+              <p className="mt-0.5 font-mono text-[17px] font-medium text-[#34D399] tabular">
                 {ledRes.actualMa} mA
               </p>
             </div>
-            <div className="panel-inset p-3">
-              <span className="label-mono">Power</span>
-              <p className="mt-0.5 font-mono text-[18px] font-semibold text-[#F4F6F9] tabular">
+            <div className="pl-2.5">
+              <span className="block text-[11px] text-[#525866]">Power</span>
+              <p className="mt-0.5 font-mono text-[17px] font-medium text-[#F5F6F8] tabular">
                 {ledRes.powerMw} mW
               </p>
             </div>
@@ -257,29 +272,31 @@ export function LabTools() {
         </section>
       </div>
 
-      {/* 3. Battery Runtime & Current Load Calculator */}
-      <section className="panel space-y-4 p-4">
+      {/* 3. Battery Runtime */}
+      <section className="space-y-4 rounded-xl border border-white/[0.07] bg-[#0A0C10] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="inline-flex items-center gap-2 text-[14px] font-semibold text-[#F4F6F9]">
-            <BatteryCharging className="h-4 w-4 text-[#00D4FF]" strokeWidth={1.8} />
+          <h3 className="text-[14px] font-semibold text-[#F5F6F8]">
             Battery Runtime &amp; Load Calculator
           </h3>
-          <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-[#868E9C]">
+          <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[#8E95A2]">
             <span
               className="h-1.5 w-1.5 rounded-full"
               style={{
-                backgroundColor: batRes.usbSafe ? "#10B981" : "#F59E0B",
+                backgroundColor: batRes.usbSafe ? "#34D399" : "#E2A15F",
               }}
             />
             {batRes.usbSafe
-              ? "USB 500mA Port Safe"
-              : "Peak > 480mA — External Buck Recommended"}
+              ? "USB 500 mA Safe"
+              : "Peak > 480 mA — External Buck Recommended"}
           </span>
         </div>
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <div>
-            <label className="label-mono mb-1 block" htmlFor="bat-cap">
+            <label
+              className="mb-1 block text-[11.5px] text-[#525866]"
+              htmlFor="bat-cap"
+            >
               Capacity (mAh)
             </label>
             <input
@@ -288,11 +305,14 @@ export function LabTools() {
               step="100"
               value={capMah}
               onChange={(e) => setCapMah(Number(e.target.value) || 100)}
-              className="input-clean h-9 w-full px-2.5 font-mono text-[13px]"
+              className="input-field h-9 w-full px-2.5 font-mono text-[13px]"
             />
           </div>
           <div>
-            <label className="label-mono mb-1 block" htmlFor="bat-idle">
+            <label
+              className="mb-1 block text-[11.5px] text-[#525866]"
+              htmlFor="bat-idle"
+            >
               Idle (mA)
             </label>
             <input
@@ -301,11 +321,14 @@ export function LabTools() {
               step="10"
               value={idleMa}
               onChange={(e) => setIdleMa(Number(e.target.value) || 0)}
-              className="input-clean h-9 w-full px-2.5 font-mono text-[13px]"
+              className="input-field h-9 w-full px-2.5 font-mono text-[13px]"
             />
           </div>
           <div>
-            <label className="label-mono mb-1 block" htmlFor="bat-peak">
+            <label
+              className="mb-1 block text-[11.5px] text-[#525866]"
+              htmlFor="bat-peak"
+            >
               Peak (mA)
             </label>
             <input
@@ -314,11 +337,14 @@ export function LabTools() {
               step="20"
               value={peakMa}
               onChange={(e) => setPeakMa(Number(e.target.value) || 0)}
-              className="input-clean h-9 w-full px-2.5 font-mono text-[13px]"
+              className="input-field h-9 w-full px-2.5 font-mono text-[13px]"
             />
           </div>
           <div>
-            <label className="label-mono mb-1 block" htmlFor="bat-duty">
+            <label
+              className="mb-1 block text-[11.5px] text-[#525866]"
+              htmlFor="bat-duty"
+            >
               Peak Duty ({dutyPct}%)
             </label>
             <input
@@ -328,27 +354,31 @@ export function LabTools() {
               max="100"
               value={dutyPct}
               onChange={(e) => setDutyPct(Number(e.target.value))}
-              className="mt-2.5 w-full accent-[#00D4FF]"
+              className="mt-2.5 w-full accent-[#E2A15F]"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="panel-inset p-3.5">
-            <span className="label-mono">Average Load</span>
-            <p className="mt-0.5 font-mono text-[22px] font-semibold text-[#F4F6F9] tabular">
+        <div className="grid grid-cols-1 divide-y divide-white/[0.07] border-t border-white/[0.07] pt-3 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="py-2 sm:pr-4">
+            <span className="block text-[11px] text-[#525866]">Average Load</span>
+            <p className="mt-0.5 font-mono text-[20px] font-medium text-[#F5F6F8] tabular">
               {batRes.avgMa} mA
             </p>
           </div>
-          <div className="panel-inset p-3.5">
-            <span className="label-mono">Est. Runtime (85%)</span>
-            <p className="mt-0.5 font-mono text-[22px] font-semibold text-[#10B981] tabular">
+          <div className="py-2 sm:px-4">
+            <span className="block text-[11px] text-[#525866]">
+              Est. Runtime (85%)
+            </span>
+            <p className="mt-0.5 font-mono text-[20px] font-medium text-[#34D399] tabular">
               {batRes.runtimeHours} hrs
             </p>
           </div>
-          <div className="panel-inset p-3.5">
-            <span className="label-mono">Peak / USB Limit</span>
-            <p className="mt-0.5 font-mono text-[22px] font-semibold text-[#00D4FF] tabular">
+          <div className="py-2 sm:pl-4">
+            <span className="block text-[11px] text-[#525866]">
+              Peak / USB Limit
+            </span>
+            <p className="mt-0.5 font-mono text-[20px] font-medium text-[#E2A15F] tabular">
               {peakMa} / 500 mA
             </p>
           </div>

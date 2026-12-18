@@ -1,9 +1,8 @@
-import { connection } from "next/server";
 import { collectApiKeys } from "@/lib/gemini-server";
 
-export async function GET(request: Request) {
-  await connection();
+export const dynamic = "force-dynamic";
 
+export async function GET(request: Request) {
   const keys = collectApiKeys(request);
   return Response.json({
     configured: keys.length > 0,

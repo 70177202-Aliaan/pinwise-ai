@@ -11,6 +11,9 @@ import {
   generateStructuredJson,
 } from "@/lib/gemini-server";
 
+export const maxDuration = 60;
+export const dynamic = "force-dynamic";
+
 const ALLOWED_ATTACHMENT_MIMES = new Set([
   "image/jpeg",
   "image/png",
@@ -314,10 +317,11 @@ export async function POST(request: Request) {
     const models = Array.from(
       new Set(
         [
-          process.env.GEMINI_ARCHITECT_MODEL || "gemini-4-hydrogen",
-          "gemini-3.8-flash",
-          "gemini-3.6-flash",
-          process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite",
+          process.env.GEMINI_ARCHITECT_MODEL || "gemini-2.5-flash",
+          process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite",
+          "gemini-2.5-flash",
+          "gemini-2.5-flash-lite",
+          "gemini-2.0-flash",
         ].filter(Boolean)
       )
     );
@@ -353,6 +357,8 @@ export async function POST(request: Request) {
       responseSchema: ARCHITECT_GEMINI_SCHEMA,
       parts,
       temperature: 0.2,
+      maxOutputTokens: 4096,
+      perAttemptTimeoutMs: 18_000,
       contextLabel: "Pre-Build Architect audit",
     });
 

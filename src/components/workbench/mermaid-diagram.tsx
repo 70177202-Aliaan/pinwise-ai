@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useId, useState } from "react";
-import { AlertTriangle, Check, Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 
 interface MermaidDiagramProps {
   chart: string;
@@ -42,14 +42,14 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
           securityLevel: "strict",
           fontFamily: "JetBrains Mono, monospace",
           themeVariables: {
-            background: "#090A0D",
-            primaryColor: "#151821",
-            primaryTextColor: "#F4F6F9",
-            primaryBorderColor: "#00D4FF",
-            lineColor: "#64748B",
-            secondaryColor: "#0E1015",
-            tertiaryColor: "#1B1F2B",
-            edgeLabelBackground: "#090A0D",
+            background: "#060709",
+            primaryColor: "#12151B",
+            primaryTextColor: "#F5F6F8",
+            primaryBorderColor: "#E2A15F",
+            lineColor: "#6B7280",
+            secondaryColor: "#0C0E12",
+            tertiaryColor: "#171B23",
+            edgeLabelBackground: "#060709",
             fontSize: "12px",
           },
         });
@@ -88,29 +88,27 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
 
   if (error) {
     return (
-      <div className="rounded-md border border-white/[0.1] bg-[#090A0D] p-4">
+      <div className="rounded-xl border border-white/[0.08] bg-[#0A0C10] p-4">
         <div className="mb-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-[#F59E0B]">
-            <AlertTriangle className="h-4 w-4" strokeWidth={1.7} />
-            <span className="label-mono text-[#F59E0B]">
-              Mermaid fallback — raw diagram source
-            </span>
+          <div className="flex items-center gap-2 text-[12.5px] font-medium text-[#F5F6F8]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#E2A15F]" />
+            Raw block diagram source
           </div>
           <button
             type="button"
             onClick={handleCopy}
-            className="btn-secondary h-8 px-2.5 text-[11.5px]"
+            className="btn-ghost h-7 px-2 text-[11.5px]"
           >
             {copied ? (
-              <Check className="h-3.5 w-3.5 text-[#10B981]" />
+              <Check className="h-3.5 w-3.5 text-[#34D399]" strokeWidth={1.5} />
             ) : (
-              <Copy className="h-3.5 w-3.5" />
+              <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
             )}
             {copied ? "Copied" : "Copy Source"}
           </button>
         </div>
-        <p className="mb-2 text-[12px] text-[#868E9C]">{error}</p>
-        <pre className="overflow-x-auto rounded border border-white/[0.08] bg-[#07080A] p-3 font-mono text-[11.5px] leading-relaxed text-[#E2E8F0]">
+        <p className="mb-2 text-[12px] text-[#8E95A2]">{error}</p>
+        <pre className="overflow-x-auto rounded-lg border border-white/[0.07] bg-[#060709] p-3 font-mono text-[11.5px] leading-relaxed text-[#E4E7EC]">
           {chart}
         </pre>
       </div>
@@ -118,15 +116,15 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
   }
 
   return (
-    <div className="overflow-x-auto rounded-md border border-white/[0.08] bg-[#090A0D] p-4">
+    <div className="overflow-x-auto rounded-xl border border-white/[0.07] bg-[#060709] p-4">
       {svg ? (
         <div
           className="mermaid-host min-w-[520px]"
           dangerouslySetInnerHTML={{ __html: svg }}
         />
       ) : (
-        <div className="flex h-44 items-center justify-center">
-          <span className="label-mono">Rendering block diagram...</span>
+        <div className="flex h-40 items-center justify-center text-[12.5px] text-[#525866]">
+          Rendering system block diagram...
         </div>
       )}
     </div>

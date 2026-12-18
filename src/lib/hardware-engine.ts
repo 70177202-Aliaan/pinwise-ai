@@ -766,13 +766,13 @@ export function validateUserWire(
 
 export function pickWireColor(roleA: PinRole, roleB: PinRole): string {
   if (roleA === "gnd" || roleB === "gnd") return "#3F4652";
-  if (roleA === "powerVbat" || roleB === "powerVbat") return "#EF4444";
-  if (roleA === "power5v" || roleB === "power5v") return "#D98A4E";
-  if (roleA === "power3v3" || roleB === "power3v3") return "#00D4FF";
-  if (roleA === "i2c" || roleB === "i2c") return "#38BDF8";
-  if (roleA === "pwm" || roleB === "pwm") return "#F59E0B";
-  if (roleA === "gpio5vOut" || roleB === "gpio5vOut") return "#EF4444";
-  return "#94A3B8";
+  if (roleA === "powerVbat" || roleB === "powerVbat") return "#E5534B";
+  if (roleA === "power5v" || roleB === "power5v") return "#E2A15F";
+  if (roleA === "power3v3" || roleB === "power3v3") return "#C8CFD8";
+  if (roleA === "i2c" || roleB === "i2c") return "#8E95A2";
+  if (roleA === "pwm" || roleB === "pwm") return "#D49553";
+  if (roleA === "gpio5vOut" || roleB === "gpio5vOut") return "#E5534B";
+  return "#9CA3AF";
 }
 
 export function checkMissingCommonGround(wires: UserWire[]): boolean {
@@ -1120,7 +1120,7 @@ export function exportSvgAsPng(svgElement: SVGSVGElement, filename: string) {
     canvas.height = h;
     const ctx = canvas.getContext("2d");
     if (ctx) {
-      ctx.fillStyle = "#07080A";
+      ctx.fillStyle = "#060709";
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
       canvas.toBlob((blob) => {

@@ -3,13 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import {
-  ArrowLeft,
-  Calculator,
-  Check,
-  KeyRound,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Calculator, Check, KeyRound, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { PreBuildArchitect } from "@/components/workbench/pre-build-architect";
 import { LiveBenchCopilot } from "@/components/workbench/live-bench-copilot";
@@ -58,7 +52,6 @@ function StudioInner() {
   const [byokDraft, setByokDraft] = useState("");
   const [byokSaved, setByokSaved] = useState(false);
 
-  // Fetch API status once on mount
   useEffect(() => {
     let active = true;
     fetch("/api/status")
@@ -72,7 +65,6 @@ function StudioInner() {
     };
   }, [setApiStatus]);
 
-  // Escape closes modals
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -84,7 +76,6 @@ function StudioInner() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [setLabCalcOpen, setApiModalOpen]);
 
-  // Keep URL ?tab= synced whenever activeTab changes from any trigger
   useEffect(() => {
     if (typeof window === "undefined") return;
     const url = new URL(window.location.href);
@@ -93,10 +84,6 @@ function StudioInner() {
       window.history.replaceState({}, "", url.toString());
     }
   }, [activeTab]);
-
-  const handleSelectTab = (tab: StudioTab) => {
-    setActiveTab(tab);
-  };
 
   const handleProjectSelect = (value: string) => {
     if (value.startsWith("preset:")) {
@@ -121,10 +108,10 @@ function StudioInner() {
 
   const ledColor =
     unresolvedCriticalCount > 0
-      ? "#EF4444"
+      ? "#E5534B"
       : safetyScorePct >= 80
-        ? "#10B981"
-        : "#F59E0B";
+        ? "#34D399"
+        : "#E2A15F";
 
   const openApiModal = () => {
     setByokDraft(userApiKey);
@@ -140,55 +127,55 @@ function StudioInner() {
   };
 
   return (
-    <div className="min-h-screen bg-[#07080A] text-[#F4F6F9]">
-      {/* Single Slim Top Header (h-12) */}
-      <header className="no-print sticky top-0 z-40 h-12 border-b border-white/[0.08] bg-[#090A0D]">
+    <div className="min-h-screen bg-[#060709] text-[#F5F6F8]">
+      {/* Single Precision Top Bar (h-12) */}
+      <header className="no-print sticky top-0 z-40 h-12 border-b border-white/[0.07] bg-[#060709]">
         <div className="flex h-full items-center justify-between gap-3 px-4">
-          {/* Left: Back to / + PinWise mark + Compact Project Switcher */}
+          {/* Left: Back to / + PinWise + Borderless Project Switcher */}
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
               href="/"
-              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-[#868E9C] transition-colors hover:bg-white/[0.06] hover:text-[#F4F6F9]"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-[#8E95A2] transition-colors hover:bg-white/[0.05] hover:text-[#F5F6F8]"
               aria-label="Back to landing page"
               title="Back to Home"
             >
-              <ArrowLeft className="h-4 w-4" strokeWidth={1.7} />
+              <ArrowLeft className="h-4 w-4" strokeWidth={1.5} />
             </Link>
 
             <Link href="/" className="hidden items-center sm:flex">
               <BrandLogo
-                size={20}
-                className="text-[#F4F6F9]"
-                wordmarkClassName="text-[14px] font-semibold tracking-[-0.02em] text-[#F4F6F9]"
+                size={19}
+                className="text-[#F5F6F8]"
+                wordmarkClassName="font-display text-[14.5px] font-semibold tracking-[-0.03em] text-[#F5F6F8]"
               />
             </Link>
 
-            <span className="hidden text-white/15 sm:inline">/</span>
+            <span className="hidden text-white/[0.12] sm:inline">/</span>
 
             <select
               aria-label="Active project switcher"
               value={currentSelectValue}
               onChange={(e) => handleProjectSelect(e.target.value)}
-              className="input-clean h-7 max-w-[180px] truncate px-2 text-[12px] sm:max-w-[230px]"
+              className="h-7 max-w-[175px] cursor-pointer truncate rounded-md border border-transparent bg-transparent px-1.5 text-[12.5px] font-medium text-[#8E95A2] transition-colors hover:bg-white/[0.04] hover:text-[#F5F6F8] focus:border-white/[0.14] focus:bg-[#0C0E12] focus:text-[#F5F6F8] focus:outline-none sm:max-w-[230px]"
             >
-              <optgroup label="Zero-API Presets" className="bg-[#0E1015]">
+              <optgroup label="Reference Presets" className="bg-[#0C0E12]">
                 {DEMO_PRESETS.map((p) => (
                   <option
                     key={p.id}
                     value={`preset:${p.id}`}
-                    className="bg-[#0E1015]"
+                    className="bg-[#0C0E12] text-[#F5F6F8]"
                   >
                     {p.shortTag} · {p.mcu}
                   </option>
                 ))}
               </optgroup>
               {cachedProjects.length > 0 && (
-                <optgroup label="Cached Custom Projects" className="bg-[#0E1015]">
+                <optgroup label="Saved Blueprints" className="bg-[#0C0E12]">
                   {cachedProjects.map((entry) => (
                     <option
                       key={entry.key}
                       value={`cache:${entry.key}`}
-                      className="bg-[#0E1015]"
+                      className="bg-[#0C0E12] text-[#F5F6F8]"
                     >
                       {entry.blueprint.project_title}
                     </option>
@@ -196,14 +183,14 @@ function StudioInner() {
                 </optgroup>
               )}
               {currentSelectValue === "custom" && (
-                <option value="custom" className="bg-[#0E1015]">
+                <option value="custom" className="bg-[#0C0E12] text-[#F5F6F8]">
                   {blueprint.project_title}
                 </option>
               )}
             </select>
           </div>
 
-          {/* Center: Exactly 4 clean underline tabs */}
+          {/* Center: 4 Clean Tabs with Razor-Thin 1.5px White Active Bar */}
           <nav
             role="tablist"
             aria-label="PinWise Studio workspaces"
@@ -217,60 +204,62 @@ function StudioInner() {
                   type="button"
                   role="tab"
                   aria-selected={active}
-                  onClick={() => handleSelectTab(t.id)}
+                  onClick={() => setActiveTab(t.id)}
                   className={`relative flex h-full cursor-pointer items-center px-3 text-[12.5px] font-medium transition-colors ${
                     active
-                      ? "text-[#F4F6F9]"
-                      : "text-[#868E9C] hover:text-[#F4F6F9]"
+                      ? "text-[#F5F6F8]"
+                      : "text-[#8E95A2] hover:text-[#F5F6F8]"
                   }`}
                 >
                   {t.label}
                   {active && (
-                    <span className="absolute inset-x-2 bottom-0 h-[2px] bg-[#00D4FF]" />
+                    <span className="absolute inset-x-2 bottom-0 h-[1.5px] bg-[#F5F6F8]" />
                   )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Right: Lab Calc + API + Tiny Live Safety LED */}
-          <div className="flex shrink-0 items-center gap-2">
+          {/* Right: Quiet Lab Calc + API + 1-Line Live Safety Dot */}
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={() => setLabCalcOpen(true)}
-              className="btn-secondary h-7 px-2.5 text-[11.5px]"
+              className="btn-ghost h-8 px-2.5 text-[12px]"
             >
-              <Calculator className="h-3.5 w-3.5 text-[#868E9C]" strokeWidth={1.7} />
+              <Calculator className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span className="hidden md:inline">Lab Calc</span>
             </button>
 
             <button
               type="button"
               onClick={openApiModal}
-              className="btn-secondary h-7 px-2.5 text-[11.5px]"
+              className="btn-ghost h-8 px-2.5 text-[12px]"
             >
-              <KeyRound className="h-3.5 w-3.5 text-[#868E9C]" strokeWidth={1.7} />
+              <KeyRound className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span className="hidden md:inline">API</span>
             </button>
 
             <div
-              className="hidden items-center gap-1.5 rounded border border-white/[0.08] bg-[#0E1015] px-2.5 py-1 font-mono text-[11px] text-[#F4F6F9] sm:inline-flex tabular"
-              title="Live pre-power circuit safety score"
+              className="hidden items-center gap-1.5 pl-2 font-mono text-[11.5px] text-[#F5F6F8] sm:inline-flex tabular"
+              title="Pre-power circuit safety score"
             >
               <span
                 className="h-1.5 w-1.5 rounded-full"
                 style={{ backgroundColor: ledColor }}
               />
-              {safetyScorePct}% Safe
+              {safetyScorePct}%
             </div>
           </div>
         </div>
       </header>
 
-      {/* Main Studio Content */}
+      {/* Main Studio Content (Only One WebGL Context Active at a Time) */}
       <main>
         {activeTab === "architect" && <PreBuildArchitect />}
-        {activeTab === "bench3d" && <Bench3DTab isActive={activeTab === "bench3d"} />}
+        {activeTab === "bench3d" && (
+          <Bench3DTab isActive={activeTab === "bench3d"} />
+        )}
         {activeTab === "live" && <LiveBenchCopilot />}
         {activeTab === "signoff" && <InstructorSignOff />}
       </main>
@@ -278,30 +267,32 @@ function StudioInner() {
       {/* LAB CALC MODAL */}
       {labCalcOpen && (
         <div
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Lab Calculators"
           onClick={() => setLabCalcOpen(false)}
         >
           <div
-            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-lg border border-white/[0.12] bg-[#090A0D]"
+            className="machined max-h-[90vh] w-full max-w-4xl overflow-y-auto bg-[#0C0E12]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+            <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
               <div>
-                <span className="label-mono">Deterministic · 0 API Calls</span>
-                <h2 className="text-[15px] font-semibold text-[#F4F6F9]">
+                <h2 className="font-display text-[17px] font-semibold text-[#F5F6F8]">
                   Lab Calculators
                 </h2>
+                <p className="mt-0.5 text-[12px] text-[#8E95A2]">
+                  Deterministic client-side electrical sizing tools
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setLabCalcOpen(false)}
-                className="btn-icon h-8 w-8"
+                className="btn-icon"
                 aria-label="Close Lab Calculators"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
             <div className="p-5">
@@ -314,44 +305,46 @@ function StudioInner() {
       {/* API / BYOK MODAL */}
       {apiModalOpen && (
         <div
-          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
           role="dialog"
           aria-modal="true"
           aria-label="API Settings"
           onClick={() => setApiModalOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-lg border border-white/[0.12] bg-[#090A0D]"
+            className="machined w-full max-w-md bg-[#0C0E12]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
+            <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
               <div>
-                <span className="label-mono">Free-Tier &amp; BYOK</span>
-                <h2 className="text-[15px] font-semibold text-[#F4F6F9]">
+                <h2 className="font-display text-[17px] font-semibold text-[#F5F6F8]">
                   Gemini API Configuration
                 </h2>
+                <p className="mt-0.5 text-[12px] text-[#8E95A2]">
+                  Automatic multi-model fallback and optional personal key
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => setApiModalOpen(false)}
-                className="btn-icon h-8 w-8"
+                className="btn-icon"
                 aria-label="Close API Settings"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
 
             <div className="space-y-4 p-5">
-              <div className="panel-inset space-y-1.5 p-3.5 text-[12px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-[#868E9C]">Server Env Keys</span>
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[#F4F6F9]">
+              <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.07] bg-[#0A0C10] text-[12.5px]">
+                <div className="flex items-center justify-between px-3.5 py-2.5">
+                  <span className="text-[#8E95A2]">Server Keys</span>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[12px] text-[#F5F6F8]">
                     <span
                       className="h-1.5 w-1.5 rounded-full"
                       style={{
                         backgroundColor: apiStatus?.configured
-                          ? "#10B981"
-                          : "#F59E0B",
+                          ? "#34D399"
+                          : "#E2A15F",
                       }}
                     />
                     {apiStatus?.configured
@@ -359,15 +352,15 @@ function StudioInner() {
                       : "Not configured"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[#868E9C]">Primary Model</span>
-                  <span className="font-mono text-[#00D4FF]">
+                <div className="flex items-center justify-between px-3.5 py-2.5">
+                  <span className="text-[#8E95A2]">Primary Model</span>
+                  <span className="font-mono text-[12px] text-[#F5F6F8]">
                     {apiStatus?.architectModel || "gemini-2.5-flash"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[#868E9C]">Auto-Fallback (429)</span>
-                  <span className="font-mono text-[#F4F6F9]">
+                <div className="flex items-center justify-between px-3.5 py-2.5">
+                  <span className="text-[#8E95A2]">Auto-Fallback</span>
+                  <span className="font-mono text-[12px] text-[#E2A15F]">
                     {apiStatus?.fallbackModel || "gemini-2.5-flash-lite"}
                   </span>
                 </div>
@@ -375,22 +368,28 @@ function StudioInner() {
 
               <form onSubmit={handleSaveByok} className="space-y-3">
                 <div>
-                  <label htmlFor="byok-key" className="label-mono mb-1.5 block">
-                    Optional Personal Key (Stored in Browser Only)
+                  <label
+                    htmlFor="byok-key"
+                    className="mb-1.5 block text-[12px] font-medium text-[#8E95A2]"
+                  >
+                    Personal Google AI Studio Key (Browser Storage Only)
                   </label>
                   <input
                     id="byok-key"
                     type="password"
                     value={byokDraft}
                     onChange={(e) => setByokDraft(e.target.value)}
-                    placeholder="Paste optional Google AI Studio key..."
+                    placeholder="Optional personal API key..."
                     autoComplete="off"
-                    className="input-clean h-9 w-full px-3 font-mono text-[12px]"
+                    className="input-field h-9 w-full px-3 font-mono text-[12px]"
                   />
-                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#868E9C]">
-                    Sent only via <code className="font-mono text-[#F4F6F9]">x-user-gemini-key</code>{" "}
-                    on custom Architect or Live Bench calls. All 5 presets, 3D
-                    wiring, calculators, and Viva work with 0 API calls.
+                  <p className="mt-1.5 text-[11.5px] leading-relaxed text-[#525866]">
+                    Passed only via{" "}
+                    <code className="font-mono text-[#8E95A2]">
+                      x-user-gemini-key
+                    </code>{" "}
+                    on custom generations. All built-in presets, 3D wiring,
+                    calculators, and viva checks run locally.
                   </p>
                 </div>
 
@@ -402,7 +401,7 @@ function StudioInner() {
                         setByokDraft("");
                         updateUserApiKey("");
                       }}
-                      className="btn-secondary h-8 px-3 text-[12px] text-[#EF4444]"
+                      className="btn-ghost h-8 px-2.5 text-[12px] text-[#E5534B]"
                     >
                       Clear Saved Key
                     </button>
@@ -410,10 +409,10 @@ function StudioInner() {
                     <span />
                   )}
 
-                  <button type="submit" className="btn-primary h-8 px-3.5 text-[12px]">
+                  <button type="submit" className="btn-primary h-8 px-3.5 text-[12.5px]">
                     {byokSaved ? (
                       <>
-                        <Check className="h-3.5 w-3.5" />
+                        <Check className="h-3.5 w-3.5" strokeWidth={1.6} />
                         Saved
                       </>
                     ) : (

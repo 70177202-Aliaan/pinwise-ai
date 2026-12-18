@@ -8,16 +8,17 @@ interface BrandLogoProps {
 }
 
 /**
- * Minimal precision etched PCB-pin hexagon mark — flat, razor-sharp strokes, zero clipart.
+ * Bespoke geometric etched-PCB hexagon/pin PinWise emblem:
+ * 1.5px ceramic-white strokes with machined PCB copper (#E2A15F) center via.
  */
 export function BrandLogo({
   className = "",
   size = 22,
   showWordmark = true,
-  wordmarkClassName = "text-[15px] font-semibold tracking-[-0.025em] leading-none",
+  wordmarkClassName = "font-display text-[15.5px] font-semibold tracking-[-0.03em] leading-none",
 }: BrandLogoProps) {
   return (
-    <span className={`inline-flex items-center gap-2 ${className}`}>
+    <span className={`inline-flex items-center gap-2.5 ${className}`}>
       <svg
         width={size}
         height={size}
@@ -27,19 +28,19 @@ export function BrandLogo({
         aria-hidden="true"
         className="shrink-0"
       >
-        {/* Etched geometric hexagon perimeter */}
+        {/* Precision outer hexagon chassis */}
         <path
-          d="M12 2L20.66 7V17L12 22L3.34 17V7L12 2Z"
+          d="M12 2.25L20.44 7.12V16.88L12 21.75L3.56 16.88V7.12L12 2.25Z"
           stroke="currentColor"
           strokeWidth="1.5"
           strokeLinejoin="miter"
         />
-        {/* Precision PCB trace ticks */}
+        {/* Etched PCB pin traces */}
         <path
-          d="M12 2V7.2M12 16.8V22M3.34 7L7.8 9.6M20.66 17L16.2 14.4"
+          d="M12 2.25V7.6M12 16.4V21.75M3.56 7.12L8.2 9.8M20.44 16.88L15.8 14.2M20.44 7.12L15.8 9.8M3.56 16.88L8.2 14.2"
           stroke="currentColor"
-          strokeOpacity="0.45"
-          strokeWidth="1.25"
+          strokeOpacity="0.32"
+          strokeWidth="1.2"
         />
         {/* Inner silicon die frame */}
         <rect
@@ -48,10 +49,10 @@ export function BrandLogo({
           width="7.5"
           height="7.5"
           stroke="currentColor"
-          strokeWidth="1.35"
+          strokeWidth="1.4"
         />
-        {/* Active oscilloscope cyan pin node */}
-        <rect x="10.75" y="10.75" width="2.5" height="2.5" fill="#00D4FF" />
+        {/* Machined PCB copper center via */}
+        <circle cx="12" cy="12" r="1.65" fill="#E2A15F" />
       </svg>
       {showWordmark && <span className={wordmarkClassName}>PinWise</span>}
     </span>

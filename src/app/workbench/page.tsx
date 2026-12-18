@@ -5,7 +5,7 @@ export default function LegacyWorkbenchPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#07080A] font-mono text-[12px] text-[#868E9C]">
+        <div className="flex min-h-screen items-center justify-center bg-[#060709] text-[13px] text-[#8E95A2]">
           Loading PinWise Studio...
         </div>
       }
