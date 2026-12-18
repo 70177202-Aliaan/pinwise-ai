@@ -5,6 +5,7 @@ import {
   BenchAssistResponseSchema,
 } from "@/lib/schemas";
 import {
+  buildFastModelChain,
   collectApiKeys,
   formatHumanGeminiError,
   GeminiFallbackError,
@@ -38,15 +39,15 @@ const BENCH_GEMINI_SCHEMA: Schema = {
   ],
 };
 
-const SYSTEM_INSTRUCTION = `You are PinWise Live Bench Co-Pilot, an on-demand robotics lab debugging assistant.
-You receive a student's question, optionally a single JPEG board snapshot, up to 25 recent USB UART lines, and the current blueprint/checklist.
+const SYSTEM_INSTRUCTION = `You are PinWise Live Help, a clear and practical hardware bench assistant.
+Write everything in plain, easy English with short sentences.
 
 Rules:
-1. Keep "spoken_guidance" concise (2–4 sentences), direct, and easy to hear via Text-to-Speech (no raw markdown).
-2. In "visual_observations", list 2–4 grounded observations from the attached snapshot (or honestly state "No snapshot attached — analysis based on UART logs and prompt"). Never invent wires you cannot see.
-3. In "uart_diagnosis", identify the exact root cause in the UART logs (BROWNOUT_RESET, I2C NACK/AF at 0x3C, HC-SR04 timeout / floating GND, or normal telemetry) and the next probe step.
-4. In "verified_step_ids", include ONLY checklist IDs clearly verified by the logs/snapshot; otherwise [].
-5. Set "power_on_safe": false if any short, 5V-into-3.3V hazard, brownout loop, or unresolved critical hazard exists.`;
+1. "spoken_guidance": 2–3 short, calm sentences telling the user what is happening and what to check next (no markdown).
+2. "visual_observations": 2–3 short bullet lines describing what you actually see in the photo (or write "No photo attached — answered from your serial logs and question"). Never invent wires.
+3. "uart_diagnosis": 1–2 short sentences explaining the root cause shown in the serial log (power drop, missing I2C screen, sensor timeout, or normal output).
+4. "verified_step_ids": include ONLY checklist IDs clearly confirmed by the photo/logs; otherwise [].
+5. "power_on_safe": false if there is a short circuit, 5V-on-3.3V mistake, brownout loop, or unresolved critical check.`;
 
 export async function POST(request: Request) {
   try {
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "No Gemini API key configured. Add GEMINI_API_KEY to .env.local or save your own free key via API Settings (top-bar gear).",
+            "No Gemini API key configured yet. Add GEMINI_API_KEY in .env.local or save your own key via the API button.",
           code: "API_KEY_MISSING",
         },
         { status: 503 }
@@ -67,7 +68,7 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return NextResponse.json(
         {
-          error: parsed.error.issues[0]?.message || "Invalid bench assist payload.",
+          error: parsed.error.issues[0]?.message || "Please enter a question or capture a photo.",
           code: "VALIDATION_ERROR",
         },
         { status: 400 }
@@ -77,37 +78,30 @@ export async function POST(request: Request) {
     const { question, imageBase64, imageMimeType, uartLogs, blueprintSummary } =
       parsed.data;
 
-    const models = Array.from(
-      new Set(
-        [
-          process.env.GEMINI_LIVE_MODEL || "gemini-2.5-flash",
-          process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite",
-          "gemini-2.5-flash",
-          "gemini-2.5-flash-lite",
-          "gemini-2.0-flash",
-        ].filter(Boolean)
-      )
+    const models = buildFastModelChain(
+      process.env.GEMINI_LIVE_MODEL,
+      process.env.GEMINI_FALLBACK_MODEL
     );
 
     const recentLogs = uartLogs.slice(-25);
     const contextBlocks: string[] = [
-      `Student Question:\n${question}`,
+      `Question:\n${question}`,
       recentLogs.length > 0
-        ? `Last ${recentLogs.length} UART Serial Log Lines:\n${recentLogs.join("\n")}`
-        : "UART Serial Logs: (none captured yet)",
+        ? `Recent USB Serial Logs:\n${recentLogs.join("\n")}`
+        : "USB Serial Logs: (none yet)",
     ];
 
     if (blueprintSummary) {
       contextBlocks.push(
-        `Active Blueprint: ${blueprintSummary.project_title} (${blueprintSummary.target_mcu})\nSummary: ${blueprintSummary.summary}`,
+        `Project: ${blueprintSummary.project_title} (${blueprintSummary.target_mcu})\nSummary: ${blueprintSummary.summary}`,
         blueprintSummary.unresolvedHazards.length > 0
-          ? `Unresolved Safety Hazards:\n- ${blueprintSummary.unresolvedHazards.join("\n- ")}`
-          : "Unresolved Safety Hazards: None",
+          ? `Open safety checks:\n- ${blueprintSummary.unresolvedHazards.join("\n- ")}`
+          : "Open safety checks: None",
         blueprintSummary.checklist.length > 0
-          ? `Bring-Up Checklist:\n${blueprintSummary.checklist
+          ? `Checklist:\n${blueprintSummary.checklist
               .map((s) => `- [${s.completed ? "DONE" : "OPEN"}] id="${s.id}" : ${s.title}`)
               .join("\n")}`
-          : "Bring-Up Checklist: None"
+          : "Checklist: None"
       );
     }
 
@@ -138,9 +132,9 @@ export async function POST(request: Request) {
       responseSchema: BENCH_GEMINI_SCHEMA,
       parts,
       temperature: 0.25,
-      maxOutputTokens: 2048,
-      perAttemptTimeoutMs: 15_000,
-      contextLabel: "Live Bench Co-Pilot analysis",
+      maxOutputTokens: 1536,
+      perAttemptTimeoutMs: 12_000,
+      contextLabel: "board check",
     });
 
     let jsonPayload: unknown;
@@ -148,7 +142,7 @@ export async function POST(request: Request) {
       jsonPayload = JSON.parse(text);
     } catch {
       return NextResponse.json(
-        { error: "Diagnostic response was not valid JSON. Please retry." },
+        { error: "The diagnosis output was incomplete. Please try once more." },
         { status: 502 }
       );
     }
@@ -156,7 +150,7 @@ export async function POST(request: Request) {
     const validated = BenchAssistResponseSchema.safeParse(jsonPayload);
     if (!validated.success) {
       return NextResponse.json(
-        { error: "Diagnostic output failed schema validation." },
+        { error: "Could not verify the diagnosis format. Please retry." },
         { status: 502 }
       );
     }
@@ -174,10 +168,7 @@ export async function POST(request: Request) {
         { status: err.httpStatus }
       );
     }
-    const { message, status } = formatHumanGeminiError(
-      err,
-      "Live Bench Co-Pilot analysis"
-    );
+    const { message, status } = formatHumanGeminiError(err, "board check");
     return NextResponse.json({ error: message }, { status });
   }
 }

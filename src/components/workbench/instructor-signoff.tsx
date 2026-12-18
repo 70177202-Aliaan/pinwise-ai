@@ -1,9 +1,18 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { Printer } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { useWorkbench } from "@/lib/workbench-context";
+
+const HardwareBanner3D = dynamic(
+  () =>
+    import("@/components/three/hardware-banner-3d").then((mod) => ({
+      default: mod.HardwareBanner3D,
+    })),
+  { ssr: false }
+);
 
 export function InstructorSignOff() {
   const {
@@ -44,72 +53,86 @@ export function InstructorSignOff() {
     resolvedHazardIds.includes(h.id)
   ).length;
 
-  const readinessDot =
+  const readinessDotClass =
     readinessScore >= 80 && clearedForPowerOn
-      ? "#34D399"
+      ? "bg-emerald-300/90"
       : clearedForPowerOn
-        ? "#E2A15F"
-        : "#E5534B";
+        ? "bg-white/80"
+        : "bg-rose-400/90";
 
   const readinessLabel =
     readinessScore >= 80 && clearedForPowerOn
-      ? "Cleared for sign-off"
+      ? "Ready for sign-off"
       : clearedForPowerOn
-        ? "In review"
-        : "Not cleared for power-on";
+        ? "In progress"
+        : "Fix open safety tips before power-on";
 
   return (
-    <div className="print-sheet mx-auto max-w-4xl px-6 py-8">
-      {/* Top Action Strip */}
-      <div className="no-print mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-6">
-        <div>
-          <p className="text-[12.5px] font-medium text-[#E2A15F]">
-            Lab Verification Dossier
-          </p>
-          <h1 className="font-display mt-1 text-[28px] font-semibold text-[#F5F6F8]">
-            Instructor Sign-Off
-          </h1>
+    <div className="print-sheet mx-auto max-w-3xl px-4 py-8 sm:px-6">
+      {/* Top-Down 3D Circuit Board Header (Hidden on Print) */}
+      <div className="no-print machined relative mb-7 h-[175px] w-full overflow-hidden rounded-xl bg-[#07090D]">
+        <HardwareBanner3D
+          components={blueprint.component_models}
+          connections={blueprint.wiring_svg_connections}
+          topDown
+        />
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(90deg, rgba(7,9,13,0.92) 0%, rgba(7,9,13,0.45) 52%, rgba(7,9,13,0.18) 100%)",
+          }}
+        />
+        <div className="absolute inset-0 flex flex-wrap items-end justify-between gap-4 p-5">
+          <div>
+            <p className="text-[12px] font-medium text-[#C4D5F2]">
+              Lab Sign-Off Report
+            </p>
+            <h1 className="font-display mt-1 text-[24px] font-semibold text-[#F4F6FA]">
+              {blueprint.project_title}
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="btn-primary h-9 px-4 text-[13px]"
+          >
+            <Printer className="h-3.5 w-3.5" strokeWidth={1.6} />
+            Print / Save PDF
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="btn-primary"
-        >
-          <Printer className="h-3.5 w-3.5" strokeWidth={1.6} />
-          Print / Save PDF Report
-        </button>
       </div>
 
-      {/* Swiss Engineering Document Sheet */}
-      <div className="print-card space-y-10 rounded-xl border border-white/[0.07] bg-[#0C0E12] p-7 sm:p-9">
+      {/* Formal Student Report Sheet (Clean White-Paper @media print) */}
+      <div className="print-card space-y-9 rounded-xl border border-white/[0.08] bg-[#0B0D12] p-6 sm:p-8">
         {/* Document Header */}
-        <div className="flex flex-col justify-between gap-4 border-b border-white/[0.08] pb-6 sm:flex-row sm:items-end">
+        <div className="flex flex-col justify-between gap-4 border-b border-white/[0.08] pb-5 sm:flex-row sm:items-end">
           <div>
             <BrandLogo
-              size={24}
-              className="print-ink text-[#F5F6F8]"
-              wordmarkClassName="print-ink font-display text-[18px] font-semibold text-[#F5F6F8]"
+              size={22}
+              className="print-ink text-[#F4F6FA]"
+              wordmarkClassName="print-ink font-display text-[17px] font-semibold text-[#F4F6FA]"
             />
-            <p className="print-muted mt-1.5 text-[12.5px] text-[#8E95A2]">
-              Robotics &amp; Embedded Systems · Pre-Power Safety &amp; Viva Record
+            <p className="print-muted mt-1 text-[12.5px] text-[#8D95A5]">
+              Hardware Safety Check &amp; Lab Sign-Off Sheet
             </p>
           </div>
           <div className="sm:text-right">
-            <span className="print-muted block text-[11px] text-[#525866]">
+            <span className="print-muted block text-[11px] text-[#525A6B]">
               Date
             </span>
-            <span className="print-ink font-mono text-[13px] text-[#F5F6F8]">
+            <span className="print-ink font-mono text-[13px] text-[#F4F6FA]">
               {reportDate}
             </span>
           </div>
         </div>
 
-        {/* Clean Underline Identity Inputs (Zero Hardcoded Student Names/IDs) */}
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Clean Empty Student Inputs (Never Hardcoded) */}
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div>
             <label
               htmlFor="student-name"
-              className="print-muted block text-[11.5px] text-[#525866]"
+              className="print-muted block text-[11.5px] text-[#525A6B]"
             >
               Student Name
             </label>
@@ -118,16 +141,16 @@ export function InstructorSignOff() {
               type="text"
               value={studentName}
               onChange={(e) => setStudentName(e.target.value)}
-              placeholder="Enter student name"
+              placeholder="Your full name"
               autoComplete="off"
-              className="print-field mt-1.5 w-full border-b border-white/[0.14] bg-transparent pb-2 text-[14px] text-[#F5F6F8] placeholder:text-[#525866] focus:border-[#E2A15F] focus:outline-none"
+              className="print-field mt-1.5 w-full border-b border-white/[0.14] bg-transparent pb-2 text-[14px] text-[#F4F6FA] placeholder:text-[#525A6B] focus:border-[#C4D5F2] focus:outline-none"
             />
           </div>
 
           <div>
             <label
               htmlFor="student-id"
-              className="print-muted block text-[11.5px] text-[#525866]"
+              className="print-muted block text-[11.5px] text-[#525A6B]"
             >
               SAP / Roll ID
             </label>
@@ -136,74 +159,65 @@ export function InstructorSignOff() {
               type="text"
               value={studentId}
               onChange={(e) => setStudentId(e.target.value)}
-              placeholder="Enter SAP / Roll ID"
+              placeholder="Enter ID number"
               autoComplete="off"
-              className="print-field mt-1.5 w-full border-b border-white/[0.14] bg-transparent pb-2 font-mono text-[13.5px] text-[#F5F6F8] placeholder:text-[#525866] focus:border-[#E2A15F] focus:outline-none"
+              className="print-field mt-1.5 w-full border-b border-white/[0.14] bg-transparent pb-2 font-mono text-[13.5px] text-[#F4F6FA] placeholder:text-[#525A6B] focus:border-[#C4D5F2] focus:outline-none"
             />
           </div>
 
           <div>
-            <span className="print-muted block text-[11.5px] text-[#525866]">
+            <span className="print-muted block text-[11.5px] text-[#525A6B]">
               Project
             </span>
-            <p className="print-ink mt-1.5 truncate border-b border-white/[0.07] pb-2 text-[14px] font-medium text-[#F5F6F8]">
+            <p className="print-ink mt-1.5 border-b border-white/[0.07] pb-2 text-[14px] font-medium text-[#F4F6FA]">
               {blueprint.project_title}
             </p>
           </div>
 
           <div>
-            <span className="print-muted block text-[11.5px] text-[#525866]">
-              Target MCU
+            <span className="print-muted block text-[11.5px] text-[#525A6B]">
+              Board
             </span>
-            <p className="print-ink mt-1.5 border-b border-white/[0.07] pb-2 font-mono text-[13.5px] text-[#E2A15F]">
+            <p className="print-ink mt-1.5 border-b border-white/[0.07] pb-2 font-mono text-[13.5px] text-[#C4D5F2]">
               {blueprint.recommended_mcu}
             </p>
           </div>
         </div>
 
-        {/* Horizontal Telemetry Summary Strip */}
+        {/* Horizontal Readiness Summary */}
         <div className="grid grid-cols-2 border-y border-white/[0.08] sm:grid-cols-5">
           {[
+            { label: "Safety Fixed", value: `${resolvedCount}/${totalHazards}` },
             {
-              label: "Hazards Resolved",
-              value: `${resolvedCount}/${totalHazards}`,
-            },
-            {
-              label: "3D Power-On",
+              label: "3D Power Test",
               value:
                 powerState === "energized"
-                  ? "Verified"
+                  ? "Passed"
                   : powerState === "tripped"
-                    ? "Tripped"
-                    : "Standby",
+                    ? "Blocked"
+                    : "Not run",
             },
+            { label: "Checklist", value: `${checklistCompletionPct}%` },
             {
-              label: "Checklist",
-              value: `${checklistCompletionPct}%`,
-            },
-            {
-              label: "UART Debugged",
+              label: "Checks Run",
               value: String(diagnostics.length + faultsInjected.length),
             },
             {
-              label: "Readiness Score",
+              label: "Readiness",
               value: `${readinessScore}/100`,
-              dot: readinessDot,
+              hasDot: true,
             },
           ].map((m, idx) => (
             <div
               key={m.label}
               className={`py-4 ${idx > 0 ? "sm:border-l sm:border-white/[0.08] sm:pl-4" : "pr-4"}`}
             >
-              <span className="print-muted block text-[11.5px] text-[#525866]">
+              <span className="print-muted block text-[11.5px] text-[#525A6B]">
                 {m.label}
               </span>
-              <span className="print-ink mt-1 inline-flex items-center gap-2 font-mono text-[18px] font-medium text-[#F5F6F8] tabular">
-                {m.dot && (
-                  <span
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: m.dot }}
-                  />
+              <span className="print-ink mt-1 inline-flex items-center gap-2 font-mono text-[17px] font-medium text-[#F4F6FA] tabular">
+                {m.hasDot && (
+                  <span className={`h-1.5 w-1.5 rounded-full ${readinessDotClass}`} />
                 )}
                 {m.value}
               </span>
@@ -211,27 +225,29 @@ export function InstructorSignOff() {
           ))}
         </div>
 
-        <p className="print-muted -mt-6 flex items-center gap-2 text-[12px] text-[#8E95A2]">
-          <span
-            className="h-1.5 w-1.5 rounded-full"
-            style={{ backgroundColor: readinessDot }}
-          />
-          Status: <span className="print-ink text-[#F5F6F8]">{readinessLabel}</span> ·
-          Viva Score{" "}
-          <span className="print-ink font-mono text-[#F5F6F8]">
-            {vivaGrade.correct}/{vivaGrade.total}
+        <p className="print-muted -mt-5 flex flex-wrap items-center gap-2 text-[12.5px] text-[#8D95A5]">
+          <span className={`h-1.5 w-1.5 rounded-full ${readinessDotClass}`} />
+          <span>
+            Status: <span className="print-ink text-[#F4F6FA]">{readinessLabel}</span>
+          </span>
+          <span className="text-white/20">·</span>
+          <span>
+            Quiz Score{" "}
+            <span className="print-ink font-mono text-[#F4F6FA]">
+              {vivaGrade.correct}/{vivaGrade.total}
+            </span>
           </span>
         </p>
 
-        {/* Interactive 3-Question Project Viva Check */}
+        {/* Plain-English 3-Question Viva Readiness Check */}
         {blueprint.viva_questions.length > 0 && (
           <div className="space-y-5">
             <div className="flex items-center justify-between border-b border-white/[0.07] pb-2.5">
-              <h2 className="print-ink text-[15px] font-semibold text-[#F5F6F8]">
-                3-Question Circuit Viva Check
+              <h2 className="print-ink text-[15px] font-semibold text-[#F4F6FA]">
+                3-Question Circuit Quiz
               </h2>
-              <span className="print-ink font-mono text-[12.5px] text-[#E2A15F] tabular">
-                Score: {vivaGrade.correct} / {vivaGrade.total}
+              <span className="print-ink font-mono text-[12.5px] text-[#C4D5F2] tabular">
+                {vivaGrade.correct} / {vivaGrade.total} correct
               </span>
             </div>
 
@@ -247,23 +263,20 @@ export function InstructorSignOff() {
                     className="space-y-3 py-5 first:pt-1 last:pb-0"
                   >
                     <div className="flex items-start justify-between gap-3">
-                      <p className="print-ink text-[14px] font-medium text-[#F5F6F8]">
-                        <span className="mr-2 font-mono text-[12px] text-[#E2A15F]">
+                      <p className="print-ink text-[14px] font-medium text-[#F4F6FA]">
+                        <span className="mr-2 font-mono text-[12px] text-[#C4D5F2]">
                           Q{qIdx + 1}
                         </span>
                         {q.question}
                       </p>
                       {isAnswered && (
-                        <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-[#F5F6F8]">
+                        <span className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-[#F4F6FA]">
                           <span
-                            className="h-1.5 w-1.5 rounded-full"
-                            style={{
-                              backgroundColor: isCorrect
-                                ? "#34D399"
-                                : "#E5534B",
-                            }}
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              isCorrect ? "bg-emerald-300/90" : "bg-rose-400/90"
+                            }`}
                           />
-                          {isCorrect ? "Correct" : "Review"}
+                          {isCorrect ? "Correct" : "Try again"}
                         </span>
                       )}
                     </div>
@@ -280,13 +293,13 @@ export function InstructorSignOff() {
                             onClick={() => setVivaAnswer(q.id, optIdx)}
                             className={`cursor-pointer rounded-lg border px-3.5 py-2.5 text-left text-[12.5px] transition-colors ${
                               selected
-                                ? "border-[#E2A15F]/60 bg-[#12151B] font-medium text-[#F5F6F8]"
+                                ? "border-[#C4D5F2]/60 bg-[#151B27] font-medium text-[#F4F6FA]"
                                 : correctOpt
-                                  ? "border-[#34D399]/40 bg-[#0A0C10] text-[#F5F6F8]"
-                                  : "border-white/[0.07] bg-[#0A0C10] text-[#8E95A2] hover:border-white/[0.15] hover:text-[#F5F6F8]"
+                                  ? "border-emerald-300/40 bg-[#080A0F] text-[#F4F6FA]"
+                                  : "border-white/[0.07] bg-[#080A0F] text-[#8D95A5] hover:border-white/[0.15] hover:text-[#F4F6FA]"
                             }`}
                           >
-                            <span className="mr-2 font-mono text-[11px] text-[#E2A15F]">
+                            <span className="mr-2 font-mono text-[11px] text-[#C4D5F2]">
                               {String.fromCharCode(65 + optIdx)}.
                             </span>
                             {opt}
@@ -296,10 +309,8 @@ export function InstructorSignOff() {
                     </div>
 
                     {isAnswered && (
-                      <p className="print-muted text-[12.5px] leading-relaxed text-[#8E95A2]">
-                        <span className="font-medium text-[#E2A15F]">
-                          Note:{" "}
-                        </span>
+                      <p className="print-muted text-[12.5px] leading-relaxed text-[#8D95A5]">
+                        <span className="font-medium text-[#F4F6FA]">Why: </span>
                         {q.explanation}
                       </p>
                     )}
@@ -310,18 +321,18 @@ export function InstructorSignOff() {
           </div>
         )}
 
-        {/* Safety Audit Summary Table */}
+        {/* Safety Record Table */}
         {blueprint.hazards.length > 0 && (
           <div>
-            <h2 className="print-ink mb-3 text-[14.5px] font-semibold text-[#F5F6F8]">
-              Safety Audit Record
+            <h2 className="print-ink mb-3 text-[14.5px] font-semibold text-[#F4F6FA]">
+              Safety Checks Summary
             </h2>
             <div className="overflow-x-auto">
               <table className="print-table w-full border-collapse text-left text-[12.5px]">
                 <thead>
-                  <tr className="border-b border-white/[0.08] text-[11.5px] font-medium text-[#525866]">
-                    <th className="py-2 pr-4">Hazard</th>
-                    <th className="px-4 py-2">Affected Pins</th>
+                  <tr className="border-b border-white/[0.08] text-[11.5px] font-medium text-[#525A6B]">
+                    <th className="py-2 pr-4">Safety Check</th>
+                    <th className="px-4 py-2">Pins</th>
                     <th className="py-2 pl-4 text-right">Status</th>
                   </tr>
                 </thead>
@@ -330,25 +341,24 @@ export function InstructorSignOff() {
                     const done = resolvedHazardIds.includes(h.id);
                     return (
                       <tr key={h.id}>
-                        <td className="print-ink py-2.5 pr-4 font-medium text-[#F5F6F8]">
+                        <td className="print-ink py-2.5 pr-4 font-medium text-[#F4F6FA]">
                           {h.title}
                         </td>
-                        <td className="px-4 py-2.5 font-mono text-[11.5px] text-[#8E95A2]">
+                        <td className="px-4 py-2.5 font-mono text-[11.5px] text-[#8D95A5]">
                           {h.affectedPins}
                         </td>
                         <td className="py-2.5 pl-4 text-right">
-                          <span className="print-ink inline-flex items-center gap-1.5 text-[12px] text-[#F5F6F8]">
+                          <span className="print-ink inline-flex items-center gap-1.5 text-[12px] text-[#F4F6FA]">
                             <span
-                              className="h-1.5 w-1.5 rounded-full"
-                              style={{
-                                backgroundColor: done
-                                  ? "#34D399"
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                done
+                                  ? "bg-emerald-300/90"
                                   : h.severity === "critical"
-                                    ? "#E5534B"
-                                    : "#E2A15F",
-                              }}
+                                    ? "bg-rose-400/90"
+                                    : "bg-white/75"
+                              }`}
                             />
-                            {done ? "Resolved" : "Open"}
+                            {done ? "Fixed" : "Open"}
                           </span>
                         </td>
                       </tr>
@@ -360,20 +370,20 @@ export function InstructorSignOff() {
           </div>
         )}
 
-        {/* Instructor Remarks & Signature */}
+        {/* Instructor Notes & Signatures */}
         <div>
           <label
             htmlFor="instructor-notes"
-            className="print-ink mb-2 block text-[13px] font-medium text-[#F5F6F8]"
+            className="print-ink mb-2 block text-[13px] font-medium text-[#F4F6FA]"
           >
-            Instructor Remarks
+            Instructor Notes
           </label>
           <textarea
             id="instructor-notes"
             rows={3}
             value={instructorNotes}
             onChange={(e) => setInstructorNotes(e.target.value)}
-            placeholder="Record wiring inspection notes, continuity checks, or viva observations..."
+            placeholder="Add any wiring check notes or feedback here..."
             className="print-field input-field w-full px-3.5 py-2.5 text-[13px]"
           />
         </div>
@@ -381,15 +391,15 @@ export function InstructorSignOff() {
         <div className="grid grid-cols-1 gap-10 border-t border-white/[0.08] pt-6 sm:grid-cols-2">
           <div>
             <div className="h-9 border-b border-white/[0.16]" />
-            <p className="print-muted mt-2 text-[12px] text-[#525866]">
+            <p className="print-muted mt-2 text-[12px] text-[#525A6B]">
               Student Signature
               {studentName.trim() ? ` · ${studentName.trim()}` : ""}
             </p>
           </div>
           <div>
             <div className="h-9 border-b border-white/[0.16]" />
-            <p className="print-muted mt-2 text-[12px] text-[#525866]">
-              Lab Instructor Sign-Off &amp; Date
+            <p className="print-muted mt-2 text-[12px] text-[#525A6B]">
+              Instructor Sign-Off &amp; Date
             </p>
           </div>
         </div>

@@ -5,143 +5,144 @@ import type {
   LibraryPartSpec,
   PartCategory,
   PinRole,
+  SafetyHazard,
   TargetMcu,
   UserWire,
   VivaQuestion,
 } from "./types";
 
 export const PART_CATEGORIES: PartCategory[] = [
-  "MCUs",
+  "Boards",
   "Sensors",
-  "Motors/Drivers",
-  "Displays/Comms",
-  "Power/Passives",
+  "Motors",
+  "Displays",
+  "Power",
 ];
 
 /**
  * 32-Part Embedded Systems & Robotics Component Library
- * 6 MCUs · 8 Sensors · 6 Motors/Drivers · 6 Displays/Comms · 6 Power/Passives
+ * 6 Boards · 8 Sensors · 6 Motors · 6 Displays · 6 Power
  */
 export const LIBRARY_PARTS: LibraryPartSpec[] = [
-  // ==================== MCUs (6) ====================
+  // ==================== BOARDS (6) ====================
   {
     id: "esp32",
-    name: "ESP32-S3 DevKit",
-    shortName: "ESP32-S3",
-    category: "MCUs",
-    operatingVoltage: "5V USB / 3.3V Core",
-    logicLevel: "3.3V CMOS (Not 5V tolerant)",
+    name: "ESP32 DevKit",
+    shortName: "ESP32",
+    category: "Boards",
+    operatingVoltage: "5V USB / 3.3V Logic",
+    logicLevel: "3.3V only (not 5V safe)",
     typicalCurrentMa: 120,
-    keyPins: ["3V3", "5V/VIN", "GND", "GPIO5", "GPIO18", "GPIO25", "GPIO34 (ADC)"],
-    dontFryRule:
-      "Never drive 5V signals (like HC-SR04 ECHO) directly into ESP32 GPIOs — use a 1kΩ / 2kΩ voltage divider. Avoid strapping pins GPIO0, GPIO2, GPIO12, and GPIO15.",
+    keyPins: ["3V3", "VIN 5V", "GND", "GPIO5", "GPIO18", "GPIO25", "GPIO34"],
+    plainSummary: "Fast Wi-Fi & Bluetooth board great for smart robots and IoT builds.",
+    dontFryRule: "Never plug a 5V sensor output into an ESP32 pin. Use a 1kΩ and 2kΩ resistor divider first.",
     pins: [
       { id: "vin", label: "VIN 5V", role: "power5v", voltage: "5V", localPos: [-0.94, 0.24, 1.52] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.94, 0.24, 1.12] },
       { id: "3v3", label: "3V3", role: "power3v3", voltage: "3.3V", localPos: [-0.94, 0.24, -1.42] },
-      { id: "gpio25", label: "GPIO25 PWM", role: "pwm", voltage: "3.3V", localPos: [-0.94, 0.24, -0.25] },
-      { id: "gpio12", label: "GPIO12 STRAP", role: "strap", voltage: "3.3V", localPos: [-0.94, 0.24, 0.42] },
+      { id: "gpio25", label: "GPIO25", role: "pwm", voltage: "3.3V", localPos: [-0.94, 0.24, -0.25] },
+      { id: "gpio12", label: "GPIO12", role: "strap", voltage: "3.3V", localPos: [-0.94, 0.24, 0.42] },
       { id: "gpio18", label: "GPIO18", role: "gpio3v3", voltage: "3.3V", localPos: [0.94, 0.24, 0.85] },
       { id: "gpio5", label: "GPIO5", role: "gpio3v3", voltage: "3.3V", localPos: [0.94, 0.24, 0.35] },
-      { id: "gpio34", label: "GPIO34 ADC", role: "analog", voltage: "3.3V", localPos: [0.94, 0.24, -0.45] },
+      { id: "gpio34", label: "GPIO34", role: "analog", voltage: "3.3V", localPos: [0.94, 0.24, -0.45] },
       { id: "sda", label: "SDA/SCL", role: "i2c", voltage: "3.3V", localPos: [0.94, 0.24, -1.08] },
     ],
   },
   {
     id: "stm32",
-    name: "STM32 Nucleo-64",
-    shortName: "STM32F4",
-    category: "MCUs",
-    operatingVoltage: "5V ST-LINK / 3.3V Core",
-    logicLevel: "3.3V (Selected FT 5V pins)",
-    typicalCurrentMa: 85,
-    keyPins: ["CN6 3V3", "CN6 GND", "PB8 SCL", "PB9 SDA", "PA2/PA3 USART2", "PA8 PWM"],
-    dontFryRule:
-      "Bare BMP280/OLED breakouts without an LDO must connect strictly to 3V3 — never 5V. Do not wire peripherals onto ST-LINK VCP pins PA2/PA3.",
+    name: "STM32 Blue Pill",
+    shortName: "STM32",
+    category: "Boards",
+    operatingVoltage: "5V USB / 3.3V Logic",
+    logicLevel: "3.3V CMOS",
+    typicalCurrentMa: 65,
+    keyPins: ["3V3", "5V", "GND", "PB8 SCL", "PB9 SDA", "PA8 PWM"],
+    plainSummary: "Compact, accurate ARM board built for fast sensor reading and smooth motor control.",
+    dontFryRule: "Power 3.3V sensors from the 3V3 pin only — never wire them to 5V.",
     pins: [
-      { id: "3v3", label: "3V3", role: "power3v3", voltage: "3.3V", localPos: [-1.18, 0.24, -1.1] },
-      { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-1.18, 0.24, 0.9] },
-      { id: "5v", label: "5V", role: "power5v", voltage: "5V", localPos: [-1.18, 0.24, 1.38] },
-      { id: "pb8", label: "PB8 SCL", role: "i2c", voltage: "3.3V", localPos: [1.18, 0.24, -0.6] },
-      { id: "pb9", label: "PB9 SDA", role: "i2c", voltage: "3.3V", localPos: [1.18, 0.24, -0.1] },
-      { id: "pa8", label: "PA8 GPIO", role: "gpio3v3", voltage: "3.3V", localPos: [1.18, 0.24, 0.65] },
+      { id: "3v3", label: "3V3", role: "power3v3", voltage: "3.3V", localPos: [-0.88, 0.24, -1.1] },
+      { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.88, 0.24, 0.9] },
+      { id: "5v", label: "5V", role: "power5v", voltage: "5V", localPos: [-0.88, 0.24, 1.38] },
+      { id: "pb8", label: "PB8 SCL", role: "i2c", voltage: "3.3V", localPos: [0.88, 0.24, -0.6] },
+      { id: "pb9", label: "PB9 SDA", role: "i2c", voltage: "3.3V", localPos: [0.88, 0.24, -0.1] },
+      { id: "pa8", label: "PA8", role: "gpio3v3", voltage: "3.3V", localPos: [0.88, 0.24, 0.65] },
     ],
   },
   {
     id: "arduino",
     name: "Arduino Uno R3",
-    shortName: "Arduino Uno",
-    category: "MCUs",
+    shortName: "Arduino",
+    category: "Boards",
     operatingVoltage: "5V USB / 7–12V VIN",
-    logicLevel: "5.0V TTL",
+    logicLevel: "5.0V native",
     typicalCurrentMa: 48,
-    keyPins: ["5V", "3.3V", "GND", "D3/D5/D6/D9 PWM", "A0–A3 ADC", "A4/A5 I2C"],
-    dontFryRule:
-      "Never power DC motors, relays, or multiple servos from the Uno 5V pin (500mA USB polyfuse blows immediately). Use an external 5V buck converter + shared GND.",
+    keyPins: ["5V", "3.3V", "GND", "D5", "D6", "D9 PWM", "A0"],
+    plainSummary: "Beginner-friendly 5V board that works directly with most sensors and servos.",
+    dontFryRule: "Never power motors or big servos from the 5V pin — use a separate 5V battery or adapter.",
     pins: [
       { id: "5v", label: "5V", role: "power5v", voltage: "5V", localPos: [-1.26, 0.24, 1.22] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-1.26, 0.24, 0.78] },
-      { id: "a0", label: "A0–A3", role: "analog", voltage: "5V", localPos: [-1.26, 0.24, -0.45] },
+      { id: "a0", label: "A0", role: "analog", voltage: "5V", localPos: [-1.26, 0.24, -0.45] },
       { id: "d9", label: "D9 PWM", role: "pwm", voltage: "5V", localPos: [1.26, 0.24, 0.72] },
-      { id: "d6", label: "D6 GPIO", role: "gpio5v", voltage: "5V", localPos: [1.26, 0.24, 0.12] },
-      { id: "d5", label: "D5 GPIO", role: "gpio5v", voltage: "5V", localPos: [1.26, 0.24, -0.42] },
+      { id: "d6", label: "D6", role: "gpio5v", voltage: "5V", localPos: [1.26, 0.24, 0.12] },
+      { id: "d5", label: "D5", role: "gpio5v", voltage: "5V", localPos: [1.26, 0.24, -0.42] },
     ],
   },
   {
     id: "rpi",
     name: "Raspberry Pi Pico",
-    shortName: "RPi Pico",
-    category: "MCUs",
-    operatingVoltage: "5V VSYS / 3.3V Core",
-    logicLevel: "3.3V CMOS (Zero 5V tolerance)",
-    typicalCurrentMa: 95,
-    keyPins: ["3V3", "VSYS 5V", "GND", "GP0/GP1 UART", "GP4/GP5 I2C", "GP14–GP17 PWM"],
-    dontFryRule:
-      "RP2040 GPIOs have zero 5V tolerance and latch up destructively above 3.6V. Always level-shift 5V sensors before connecting.",
+    shortName: "Pico",
+    category: "Boards",
+    operatingVoltage: "5V USB / 3.3V Logic",
+    logicLevel: "3.3V strictly",
+    typicalCurrentMa: 75,
+    keyPins: ["3V3", "VSYS 5V", "GND", "GP4 I2C", "GP15"],
+    plainSummary: "Low-cost dual-core board that runs MicroPython or C++ with plenty of pins.",
+    dontFryRule: "Pico pins break above 3.6V. Always step down 5V sensors before plugging them in.",
     pins: [
-      { id: "vsys", label: "VSYS 5V", role: "power5v", voltage: "5V", localPos: [-1.28, 0.24, 1.4] },
-      { id: "3v3", label: "3V3", role: "power3v3", voltage: "3.3V", localPos: [-1.28, 0.24, -1.2] },
-      { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-1.28, 0.24, 0.7] },
-      { id: "gp15", label: "GP15 GPIO", role: "gpio3v3", voltage: "3.3V", localPos: [1.28, 0.24, 0.75] },
-      { id: "gp4", label: "GP4 I2C", role: "i2c", voltage: "3.3V", localPos: [1.28, 0.24, -0.65] },
+      { id: "vsys", label: "VSYS 5V", role: "power5v", voltage: "5V", localPos: [-1.08, 0.24, 1.4] },
+      { id: "3v3", label: "3V3", role: "power3v3", voltage: "3.3V", localPos: [-1.08, 0.24, -1.2] },
+      { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-1.08, 0.24, 0.7] },
+      { id: "gp15", label: "GP15", role: "gpio3v3", voltage: "3.3V", localPos: [1.08, 0.24, 0.75] },
+      { id: "gp4", label: "GP4 I2C", role: "i2c", voltage: "3.3V", localPos: [1.08, 0.24, -0.65] },
     ],
   },
   {
     id: "esp8266",
-    name: "ESP8266 NodeMCU v3",
+    name: "ESP8266 NodeMCU",
     shortName: "ESP8266",
-    category: "MCUs",
-    operatingVoltage: "5V USB / 3.3V Core",
-    logicLevel: "3.3V CMOS (1.0V raw ADC)",
+    category: "Boards",
+    operatingVoltage: "5V USB / 3.3V Logic",
+    logicLevel: "3.3V only",
     typicalCurrentMa: 90,
-    keyPins: ["3V3", "VIN", "GND", "D1 SCL", "D2 SDA", "A0 (Max 3.3V)"],
-    dontFryRule:
-      "Pulling D8 (GPIO15) HIGH or D3 (GPIO0) LOW at reset prevents boot. Only a single 10-bit ADC channel (A0) exists — never feed >3.3V into A0.",
+    keyPins: ["3V3", "VIN", "GND", "D1 SCL", "D5", "A0"],
+    plainSummary: "Budget Wi-Fi board ideal for simple smart switches and room sensors.",
+    dontFryRule: "Only connect 3.3V signals to pins, and keep D3/D8 clear during startup.",
     pins: [
       { id: "vin", label: "VIN 5V", role: "power5v", voltage: "5V", localPos: [-0.88, 0.24, 1.28] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.88, 0.24, 0.78] },
       { id: "3v3", label: "3V3", role: "power3v3", voltage: "3.3V", localPos: [-0.88, 0.24, -1.1] },
       { id: "d1", label: "D1 I2C", role: "i2c", voltage: "3.3V", localPos: [0.88, 0.24, -0.4] },
-      { id: "d5", label: "D5 GPIO", role: "gpio3v3", voltage: "3.3V", localPos: [0.88, 0.24, 0.45] },
+      { id: "d5", label: "D5", role: "gpio3v3", voltage: "3.3V", localPos: [0.88, 0.24, 0.45] },
     ],
   },
   {
     id: "arduino_nano",
     name: "Arduino Nano V3",
-    shortName: "Nano V3",
-    category: "MCUs",
+    shortName: "Nano",
+    category: "Boards",
     operatingVoltage: "5V USB / 7–12V VIN",
-    logicLevel: "5.0V TTL",
+    logicLevel: "5.0V native",
     typicalCurrentMa: 35,
-    keyPins: ["5V", "GND", "VIN", "D3/D5/D9 PWM", "A4/A5 I2C", "A0–A7 ADC"],
-    dontFryRule:
-      "Nano's onboard 3.3V output from the FTDI/CH340 chip supplies only ~50mA — never power Wi-Fi, NRF24, or sensors drawing >40mA from Nano 3V3.",
+    keyPins: ["5V", "GND", "D4", "D9 PWM", "A0"],
+    plainSummary: "Tiny breadboard-ready Arduino with the same brain as the Uno.",
+    dontFryRule: "The Nano 3.3V pin gives very little power — never run Wi-Fi or radios from it.",
     pins: [
       { id: "5v", label: "5V", role: "power5v", voltage: "5V", localPos: [-0.52, 0.24, 0.9] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.52, 0.24, 0.35] },
-      { id: "a0", label: "A0 ADC", role: "analog", voltage: "5V", localPos: [-0.52, 0.24, -0.5] },
+      { id: "a0", label: "A0", role: "analog", voltage: "5V", localPos: [-0.52, 0.24, -0.5] },
       { id: "d9", label: "D9 PWM", role: "pwm", voltage: "5V", localPos: [0.52, 0.24, 0.55] },
-      { id: "d4", label: "D4 GPIO", role: "gpio5v", voltage: "5V", localPos: [0.52, 0.24, -0.25] },
+      { id: "d4", label: "D4", role: "gpio5v", voltage: "5V", localPos: [0.52, 0.24, -0.25] },
     ],
   },
 
@@ -149,14 +150,14 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   {
     id: "hcsr04",
     name: "HC-SR04 Ultrasonic",
-    shortName: "HC-SR04",
+    shortName: "Ultrasonic",
     category: "Sensors",
-    operatingVoltage: "5.0V DC",
-    logicLevel: "5V ECHO Output",
+    operatingVoltage: "5.0V",
+    logicLevel: "5V ECHO output",
     typicalCurrentMa: 15,
-    keyPins: ["VCC (5V)", "TRIG", "ECHO (5V Out!)", "GND"],
-    dontFryRule:
-      "ECHO swings to 5.0V! Connecting ECHO straight to an ESP32/STM32/Pi 3.3V pin damages the GPIO ESD diode. Always insert a 1kΩ series + 2kΩ pull-down divider.",
+    keyPins: ["VCC 5V", "TRIG", "ECHO", "GND"],
+    plainSummary: "Measures distance to walls or hands from 2 cm to 4 meters using sound.",
+    dontFryRule: "ECHO sends 5V back. On ESP32, STM32, or Pico, add a 1kΩ and 2kΩ resistor divider.",
     pins: [
       { id: "vcc", label: "VCC 5V", role: "power5v", voltage: "5V", localPos: [-0.24, 0.08, 0.1] },
       { id: "trig", label: "TRIG", role: "gpio3v3", voltage: "3.3V", localPos: [-0.08, 0.08, 0.1] },
@@ -165,16 +166,34 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
     ],
   },
   {
+    id: "rfid_rc522",
+    name: "RFID RC522 Reader",
+    shortName: "RFID RC522",
+    category: "Sensors",
+    operatingVoltage: "3.3V ONLY",
+    logicLevel: "3.3V SPI",
+    typicalCurrentMa: 26,
+    keyPins: ["3.3V", "RST", "GND", "SDA/SS", "SCK", "MOSI"],
+    plainSummary: "Reads keycards and key fobs wirelessly for smart locks and attendance.",
+    dontFryRule: "Connect strictly to 3.3V power — plugging RC522 into 5V burns the chip immediately.",
+    pins: [
+      { id: "vcc", label: "3.3V", role: "power3v3", voltage: "3.3V", localPos: [-0.52, 0.14, 0.92] },
+      { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.18, 0.14, 0.92] },
+      { id: "sda", label: "SDA/SS", role: "gpio3v3", voltage: "3.3V", localPos: [0.18, 0.14, 0.92] },
+      { id: "rst", label: "RST", role: "gpio3v3", voltage: "3.3V", localPos: [0.52, 0.14, 0.92] },
+    ],
+  },
+  {
     id: "soil_dht",
-    name: "Capacitive Soil Moisture",
+    name: "Soil Moisture Probe",
     shortName: "Soil Probe",
     category: "Sensors",
     operatingVoltage: "3.3V–5V",
-    logicLevel: "Analog 0–3.0V",
+    logicLevel: "Analog 0–3.3V",
     typicalCurrentMa: 12,
-    keyPins: ["VCC (3.3V)", "GND", "AOUT (Analog)"],
-    dontFryRule:
-      "Power capacitive soil sensors from 3.3V when wired to ESP32/STM32 ADC pins — powering from 5V lets AOUT exceed 3.3V and saturate or stress the ADC input.",
+    keyPins: ["VCC 3.3V", "GND", "AOUT"],
+    plainSummary: "Checks how dry or wet plant soil is without rusting in water.",
+    dontFryRule: "Power from 3.3V when using ESP32 or Pico so the reading never goes above 3.3V.",
     pins: [
       { id: "vcc", label: "VCC 3.3V", role: "power3v3", voltage: "3.3V", localPos: [-0.22, 0.14, -0.78] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [0.0, 0.14, -0.78] },
@@ -186,12 +205,12 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
     name: "DHT22 Temp & Humidity",
     shortName: "DHT22",
     category: "Sensors",
-    operatingVoltage: "3.3V–5.5V",
-    logicLevel: "Open-Drain 1-Wire",
+    operatingVoltage: "3.3V–5V",
+    logicLevel: "Digital 1-Wire",
     typicalCurrentMa: 3,
-    keyPins: ["VCC", "DATA (4.7kΩ–10kΩ Pull-up)", "GND"],
-    dontFryRule:
-      "Bare 4-pin DHT22 sensors require a 4.7kΩ–10kΩ pull-up resistor between DATA and VCC (3.3V on ESP32). Never sample faster than once every 2 seconds.",
+    keyPins: ["VCC", "DATA", "GND"],
+    plainSummary: "Reads room temperature and air humidity with a single data wire.",
+    dontFryRule: "Add a 4.7kΩ pull-up resistor on DATA and wait 2 seconds between readings.",
     pins: [
       { id: "vcc", label: "VCC 3.3V", role: "power3v3", voltage: "3.3V", localPos: [-0.24, 0.14, 0.56] },
       { id: "data", label: "DATA", role: "gpio3v3", voltage: "3.3V", localPos: [0.0, 0.14, 0.56] },
@@ -199,52 +218,34 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
     ],
   },
   {
-    id: "bmp280",
-    name: "BMP280 Barometric I2C",
-    shortName: "BMP280",
+    id: "mq2_gas",
+    name: "MQ-2 Gas & Smoke Sensor",
+    shortName: "MQ-2 Gas",
     category: "Sensors",
-    operatingVoltage: "3.3V STRICT",
-    logicLevel: "3.3V I2C / SPI (0x76)",
-    typicalCurrentMa: 1,
-    keyPins: ["VCC (3.3V ONLY)", "GND", "SCL", "SDA"],
-    dontFryRule:
-      "Most purple GY-BMP280 breakouts have NO voltage regulator! Feeding 5V into VCC destroys the Bosch MEMS sensor permanently within seconds.",
+    operatingVoltage: "5.0V Heater",
+    logicLevel: "5V Analog / Digital",
+    typicalCurrentMa: 150,
+    keyPins: ["VCC 5V", "GND", "DO", "AO"],
+    plainSummary: "Detects smoke, LPG, methane, and gas leaks using a heated steel mesh drum.",
+    dontFryRule: "Needs 5V for its heater and outputs up to 5V on AO — divide AO down for 3.3V boards.",
     pins: [
-      { id: "vcc", label: "VCC 3.3V", role: "power3v3", voltage: "3.3V", localPos: [-0.24, 0.14, 0.44] },
-      { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.08, 0.14, 0.44] },
-      { id: "scl", label: "SCL", role: "i2c", voltage: "3.3V", localPos: [0.08, 0.14, 0.44] },
-      { id: "sda", label: "SDA", role: "i2c", voltage: "3.3V", localPos: [0.24, 0.14, 0.44] },
-    ],
-  },
-  {
-    id: "mpu6050",
-    name: "MPU-6050 6-DOF IMU",
-    shortName: "MPU-6050",
-    category: "Sensors",
-    operatingVoltage: "3.3V–5V (Onboard LDO)",
-    logicLevel: "3.3V I2C (0x68)",
-    typicalCurrentMa: 4,
-    keyPins: ["VCC", "GND", "SCL", "SDA", "INT"],
-    dontFryRule:
-      "I2C lines pull up to 3.3V internally; tie AD0 to GND for address 0x68 or 3.3V for 0x69. Avoid routing IMU I2C wires next to high-current motor PWM cables.",
-    pins: [
-      { id: "vcc", label: "VCC 3.3V", role: "power3v3", voltage: "3.3V", localPos: [-0.36, 0.14, 0.48] },
-      { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.12, 0.14, 0.48] },
-      { id: "scl", label: "SCL", role: "i2c", voltage: "3.3V", localPos: [0.12, 0.14, 0.48] },
-      { id: "sda", label: "SDA", role: "i2c", voltage: "3.3V", localPos: [0.36, 0.14, 0.48] },
+      { id: "vcc", label: "VCC 5V", role: "power5v", voltage: "5V", localPos: [-0.3, 0.14, 0.58] },
+      { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.1, 0.14, 0.58] },
+      { id: "do", label: "DO 5V", role: "gpio5vOut", voltage: "5V", localPos: [0.1, 0.14, 0.58] },
+      { id: "ao", label: "AO 5V", role: "gpio5vOut", voltage: "5V", localPos: [0.3, 0.14, 0.58] },
     ],
   },
   {
     id: "pir_sr501",
-    name: "HC-SR501 PIR Motion",
-    shortName: "HC-SR501",
+    name: "PIR Motion Sensor",
+    shortName: "PIR Motion",
     category: "Sensors",
-    operatingVoltage: "5V–12V DC",
-    logicLevel: "3.3V Digital OUT",
+    operatingVoltage: "5V",
+    logicLevel: "3.3V Output",
     typicalCurrentMa: 2,
-    keyPins: ["VCC (5V)", "OUT (3.3V High)", "GND"],
-    dontFryRule:
-      "PIR module needs 5V on VCC for its internal 3.3V LDO to regulate cleanly, but OUT is natively 3.3V safe. Allow 30–60s warm-up before reading.",
+    keyPins: ["VCC 5V", "OUT", "GND"],
+    plainSummary: "Spots people walking past using body heat for automatic lights or alarms.",
+    dontFryRule: "Power with 5V on VCC (OUT is already 3.3V safe) and give it 30 seconds to warm up.",
     pins: [
       { id: "vcc", label: "VCC 5V", role: "power5v", voltage: "5V", localPos: [-0.22, 0.14, 0.62] },
       { id: "out", label: "OUT 3.3V", role: "gpio3v3", voltage: "3.3V", localPos: [0.0, 0.14, 0.62] },
@@ -253,15 +254,15 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   },
   {
     id: "ir_obstacle",
-    name: "IR Obstacle / Line Sensor",
+    name: "IR Obstacle Sensor",
     shortName: "IR Sensor",
     category: "Sensors",
-    operatingVoltage: "3.3V–5V DC",
-    logicLevel: "Active-LOW Digital OUT",
+    operatingVoltage: "3.3V–5V",
+    logicLevel: "Digital LOW on detect",
     typicalCurrentMa: 20,
-    keyPins: ["VCC", "GND", "OUT (Active LOW)"],
-    dontFryRule:
-      "Power the LM393 comparator from 3.3V when connecting OUT to an ESP32/STM32/Pi, otherwise OUT swings to 5V through the comparator pull-up.",
+    keyPins: ["VCC", "GND", "OUT"],
+    plainSummary: "Detects dark lines or nearby objects for line-following robots.",
+    dontFryRule: "Power from 3.3V when wired to ESP32 or Pico so OUT stays safely at 3.3V.",
     pins: [
       { id: "vcc", label: "VCC 3.3V", role: "power3v3", voltage: "3.3V", localPos: [-0.2, 0.14, -0.66] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [0.0, 0.14, -0.66] },
@@ -269,40 +270,40 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
     ],
   },
   {
-    id: "ldr_module",
-    name: "LDR Photoresistor Module",
-    shortName: "LDR Light",
+    id: "bmp280",
+    name: "BMP280 Weather Sensor",
+    shortName: "BMP280",
     category: "Sensors",
-    operatingVoltage: "3.3V–5V DC",
-    logicLevel: "Analog AO / Digital DO",
-    typicalCurrentMa: 15,
-    keyPins: ["VCC", "GND", "DO", "AO"],
-    dontFryRule:
-      "Match VCC strictly to your MCU's ADC reference (3.3V on ESP32/Pico, 5V on Arduino Uno) so AO never clips or overdrives the ADC pin.",
+    operatingVoltage: "3.3V ONLY",
+    logicLevel: "3.3V I2C (0x76)",
+    typicalCurrentMa: 2,
+    keyPins: ["VCC 3.3V", "GND", "SCL", "SDA"],
+    plainSummary: "Measures air pressure, altitude, and temperature over two I2C wires.",
+    dontFryRule: "Wire strictly to 3.3V — plugging a bare BMP280 into 5V kills the chip in seconds.",
     pins: [
-      { id: "vcc", label: "VCC 3.3V", role: "power3v3", voltage: "3.3V", localPos: [-0.24, 0.14, -0.58] },
-      { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.08, 0.14, -0.58] },
-      { id: "do", label: "DO", role: "gpio3v3", voltage: "3.3V", localPos: [0.08, 0.14, -0.58] },
-      { id: "ao", label: "AO", role: "analog", voltage: "3.3V", localPos: [0.24, 0.14, -0.58] },
+      { id: "vcc", label: "VCC 3.3V", role: "power3v3", voltage: "3.3V", localPos: [-0.24, 0.14, 0.44] },
+      { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.08, 0.14, 0.44] },
+      { id: "scl", label: "SCL", role: "i2c", voltage: "3.3V", localPos: [0.08, 0.14, 0.44] },
+      { id: "sda", label: "SDA", role: "i2c", voltage: "3.3V", localPos: [0.24, 0.14, 0.44] },
     ],
   },
 
-  // ==================== MOTORS / DRIVERS (6) ====================
+  // ==================== MOTORS & ACTUATORS (6) ====================
   {
     id: "l298n",
-    name: "L298N Dual H-Bridge",
+    name: "L298N Motor Driver",
     shortName: "L298N",
-    category: "Motors/Drivers",
-    operatingVoltage: "6–12V VM / 5V Reg",
-    logicLevel: "3.3V–5V Inputs (VIH 2.3V)",
+    category: "Motors",
+    operatingVoltage: "7–12V Battery",
+    logicLevel: "3.3V / 5V safe",
     typicalCurrentMa: 85,
-    keyPins: ["+12V VM", "GND (Common!)", "+5V Out", "ENA/ENB PWM", "IN1–IN4"],
-    dontFryRule:
-      "Always tie L298N GND to MCU GND (star ground). Remove the onboard 5V regulator jumper if battery exceeds 12V, and place a 470µF cap across VM/GND.",
+    keyPins: ["+12V", "GND", "+5V", "ENA", "IN1–IN4"],
+    plainSummary: "Controls speed and direction of two robot wheels using battery power.",
+    dontFryRule: "Always connect L298N GND to your board GND or the motors will run wildly.",
     pins: [
       { id: "vm", label: "+12V VM", role: "powerVbat", voltage: "7.4V", localPos: [-0.26, 0.34, 0.66] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [0.0, 0.34, 0.66] },
-      { id: "v5", label: "+5V Out", role: "power5v", voltage: "5V", localPos: [0.26, 0.34, 0.66] },
+      { id: "v5", label: "+5V", role: "power5v", voltage: "5V", localPos: [0.26, 0.34, 0.66] },
       { id: "ena", label: "ENA PWM", role: "pwm", voltage: "3.3V", localPos: [0.58, 0.24, -0.15] },
     ],
   },
@@ -310,13 +311,13 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
     id: "servo",
     name: "SG90 Micro Servo",
     shortName: "SG90 Servo",
-    category: "Motors/Drivers",
-    operatingVoltage: "4.8–6.0V DC",
-    logicLevel: "3.3V / 5V 50Hz PWM",
+    category: "Motors",
+    operatingVoltage: "5V",
+    logicLevel: "3.3V / 5V PWM",
     typicalCurrentMa: 220,
-    keyPins: ["PWM (Orange)", "VCC 5V (Red)", "GND (Brown)"],
-    dontFryRule:
-      "Stall current reaches 650mA+ per servo. Power 2+ servos from a dedicated 5V buck converter with a 1000µF cap, never from an MCU 5V header.",
+    keyPins: ["Signal", "5V Red", "GND Brown"],
+    plainSummary: "Rotates smoothly to an exact angle (0°–180°) for door latches, lids, and grippers.",
+    dontFryRule: "Two or more servos need a separate 5V supply so they do not reboot your board.",
     pins: [
       { id: "sig", label: "PWM SIG", role: "pwm", voltage: "5V", localPos: [-0.36, 0.14, 0.28] },
       { id: "vcc", label: "VCC 5V", role: "power5v", voltage: "5V", localPos: [-0.36, 0.14, 0.0] },
@@ -325,15 +326,15 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   },
   {
     id: "mg996r",
-    name: "MG996R Metal-Gear Servo",
+    name: "MG996R Heavy Servo",
     shortName: "MG996R",
-    category: "Motors/Drivers",
-    operatingVoltage: "4.8–7.2V DC",
-    logicLevel: "3.3V / 5V 50Hz PWM",
+    category: "Motors",
+    operatingVoltage: "5–6V (High Current)",
+    logicLevel: "3.3V / 5V PWM",
     typicalCurrentMa: 500,
-    keyPins: ["PWM (Orange)", "VCC 5–6V (Red)", "GND (Brown)"],
-    dontFryRule:
-      "MG996R draws up to 2.5A at stall! Never route power through a breadboard or USB — use a 5A buck converter and thick 18–20 AWG power leads.",
+    keyPins: ["Signal", "5V Red", "GND Brown"],
+    plainSummary: "Strong metal-gear servo built for lifting robot arms and heavy levers.",
+    dontFryRule: "Draws up to 2.5A under load — power from a 5V 3A buck converter, never USB.",
     pins: [
       { id: "sig", label: "PWM SIG", role: "pwm", voltage: "5V", localPos: [-0.54, 0.18, 0.3] },
       { id: "vcc", label: "VCC 5V", role: "power5v", voltage: "5V", localPos: [-0.54, 0.18, 0.0] },
@@ -342,15 +343,15 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   },
   {
     id: "relay",
-    name: "5V Opto Relay Module",
-    shortName: "5V Relay",
-    category: "Motors/Drivers",
-    operatingVoltage: "5.0V Coil",
-    logicLevel: "3.3V/5V Opto-IN",
-    typicalCurrentMa: 75,
-    keyPins: ["VCC 5V", "GND", "IN Signal", "COM / NO / NC"],
-    dontFryRule:
-      "Inductive DC pumps and solenoids create >60V back-EMF spikes on turn-off. Place a 1N4007 flyback diode across DC loads and isolate mains AC completely.",
+    name: "5V Relay + Mini Water Pump",
+    shortName: "Relay + Pump",
+    category: "Motors",
+    operatingVoltage: "5V External",
+    logicLevel: "3.3V / 5V Control",
+    typicalCurrentMa: 350,
+    keyPins: ["VCC 5V", "GND", "IN", "COM/NO"],
+    plainSummary: "Safely turns a mini water pump, fan, or lamp on and off from one board pin.",
+    dontFryRule: "Place a 1N4007 diode across the pump wires so turn-off voltage spikes do not reset the board.",
     pins: [
       { id: "vcc", label: "VCC 5V", role: "power5v", voltage: "5V", localPos: [-0.72, 0.16, 0.2] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.72, 0.16, 0.0] },
@@ -359,15 +360,15 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   },
   {
     id: "tt_motor",
-    name: "TT Dual-Shaft Gear Motor",
-    shortName: "TT Motor",
-    category: "Motors/Drivers",
-    operatingVoltage: "3V–6V DC",
-    logicLevel: "Driven via H-Bridge only",
-    typicalCurrentMa: 250,
-    keyPins: ["M+ Terminal", "M- Terminal"],
-    dontFryRule:
-      "Never drive a DC motor directly from an MCU GPIO pin (max 20–40mA). Always drive through an L298N/TB6612FNG H-bridge and solder a 0.1µF ceramic cap across terminals.",
+    name: "DC Gear Motor + Wheel",
+    shortName: "DC Motor",
+    category: "Motors",
+    operatingVoltage: "3–6V DC",
+    logicLevel: "Needs Motor Driver",
+    typicalCurrentMa: 280,
+    keyPins: ["M+ Lead", "M- Lead"],
+    plainSummary: "Geared robot wheel motor for rovers, cars, and conveyor belts.",
+    dontFryRule: "Never plug a DC motor directly into a board pin — always use an L298N driver.",
     pins: [
       { id: "mpos", label: "M+", role: "pwm", voltage: "6V", localPos: [0.68, 0.28, 0.14] },
       { id: "mneg", label: "M-", role: "gnd", voltage: "0V", localPos: [0.68, 0.28, -0.14] },
@@ -377,13 +378,13 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
     id: "a4988",
     name: "A4988 Stepper Driver",
     shortName: "A4988",
-    category: "Motors/Drivers",
-    operatingVoltage: "8–35V VMOT / 3.3–5V VDD",
-    logicLevel: "3.3V / 5V STEP & DIR",
+    category: "Motors",
+    operatingVoltage: "12V Motor / 3.3–5V Logic",
+    logicLevel: "3.3V / 5V STEP/DIR",
     typicalCurrentMa: 45,
-    keyPins: ["VMOT", "VDD", "GND", "STEP", "DIR", "1A/1B/2A/2B"],
-    dontFryRule:
-      "NEVER disconnect a stepper motor while VMOT is energized — inductive kickback destroys the A4988 instantly. Always place a 100µF cap across VMOT/GND and tune VREF.",
+    keyPins: ["VMOT", "VDD", "GND", "STEP", "DIR"],
+    plainSummary: "Moves stepper motors in exact tiny steps for CNC machines and sliders.",
+    dontFryRule: "Never unplug a stepper motor while power is ON or the driver chip will burn.",
     pins: [
       { id: "vmot", label: "VMOT", role: "powerVbat", voltage: "12V", localPos: [-0.46, 0.18, 0.56] },
       { id: "vdd", label: "VDD 3.3V", role: "power3v3", voltage: "3.3V", localPos: [-0.46, 0.18, -0.56] },
@@ -393,18 +394,18 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
     ],
   },
 
-  // ==================== DISPLAYS / COMMS (6) ====================
+  // ==================== DISPLAYS & ALERTS (6) ====================
   {
     id: "oled",
-    name: '0.96" I2C OLED (SSD1306)',
-    shortName: '0.96" OLED',
-    category: "Displays/Comms",
+    name: '0.96" OLED Display',
+    shortName: "OLED Screen",
+    category: "Displays",
     operatingVoltage: "3.3V–5V",
     logicLevel: "3.3V I2C (0x3C)",
-    typicalCurrentMa: 28,
+    typicalCurrentMa: 25,
     keyPins: ["VCC", "GND", "SCL", "SDA"],
-    dontFryRule:
-      "Check silkscreen pin order carefully — some SSD1306 modules use GND-VCC-SCL-SDA while others use VCC-GND-SCL-SDA. Reversing polarity blows the charge pump immediately.",
+    plainSummary: "Crisp pocket screen for showing live numbers, lock status, or graphs.",
+    dontFryRule: "Check VCC and GND labels on your screen — some brands swap the first two pins.",
     pins: [
       { id: "vcc", label: "VCC 3.3V", role: "power3v3", voltage: "3.3V", localPos: [-0.21, 0.14, -0.52] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.07, 0.14, -0.52] },
@@ -414,15 +415,15 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   },
   {
     id: "lcd1602",
-    name: "16x2 I2C LCD (PCF8574)",
+    name: "16x2 I2C LCD Screen",
     shortName: "16x2 LCD",
-    category: "Displays/Comms",
-    operatingVoltage: "5.0V DC",
-    logicLevel: "5V I2C (0x27 / 0x3F)",
+    category: "Displays",
+    operatingVoltage: "5.0V",
+    logicLevel: "5V I2C (0x27)",
     typicalCurrentMa: 45,
     keyPins: ["VCC 5V", "GND", "SDA", "SCL"],
-    dontFryRule:
-      "The PCF8574 backpack pulls SDA/SCL up to 5V! Use a bidirectional I2C level shifter before attaching a 16x2 LCD to a 3.3V ESP32 or Raspberry Pi Pico.",
+    plainSummary: "Classic two-line text display for menus, clocks, and sensor readouts.",
+    dontFryRule: "Its I2C backpack pulls wires to 5V — use a level shifter with 3.3V boards.",
     pins: [
       { id: "vcc", label: "VCC 5V", role: "power5v", voltage: "5V", localPos: [-1.18, 0.16, -0.3] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-1.18, 0.16, -0.1] },
@@ -432,15 +433,15 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   },
   {
     id: "neopixel",
-    name: "WS2812B 8-LED Strip",
-    shortName: "WS2812B",
-    category: "Displays/Comms",
-    operatingVoltage: "5.0V DC",
-    logicLevel: "5V DIN (3.3V–5V threshold)",
-    typicalCurrentMa: 240,
-    keyPins: ["5V", "DIN (330Ω Series)", "GND"],
-    dontFryRule:
-      "Each RGB LED draws up to 60mA at full white (480mA for 8 LEDs). Always place a 330Ω–470Ω resistor on DIN and a 1000µF cap across 5V/GND before power-on.",
+    name: "RGB LED Strip (WS2812B)",
+    shortName: "RGB LEDs",
+    category: "Displays",
+    operatingVoltage: "5.0V",
+    logicLevel: "Digital DIN",
+    typicalCurrentMa: 200,
+    keyPins: ["5V", "DIN", "GND"],
+    plainSummary: "Color-changing smart LEDs controlled with just one data pin.",
+    dontFryRule: "Add a 330Ω resistor on the DIN wire and keep brightness moderate on USB power.",
     pins: [
       { id: "vcc", label: "5V", role: "power5v", voltage: "5V", localPos: [-0.95, 0.14, 0.14] },
       { id: "din", label: "DIN", role: "pwm", voltage: "5V", localPos: [-0.95, 0.14, 0.0] },
@@ -449,15 +450,15 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   },
   {
     id: "hc05",
-    name: "HC-05 Bluetooth UART",
-    shortName: "HC-05 BT",
-    category: "Displays/Comms",
-    operatingVoltage: "3.6V–6V VCC",
-    logicLevel: "3.3V UART RXD (STRICT!)",
+    name: "HC-05 Bluetooth Module",
+    shortName: "Bluetooth",
+    category: "Displays",
+    operatingVoltage: "5V Power",
+    logicLevel: "3.3V RX pin",
     typicalCurrentMa: 40,
-    keyPins: ["VCC 5V", "GND", "TXD", "RXD (3.3V Max!)"],
-    dontFryRule:
-      "HC-05 VCC accepts 5V, but its RXD input is strictly 3.3V! Always use a 1kΩ / 2kΩ voltage divider from Arduino 5V TX to HC-05 RXD.",
+    keyPins: ["VCC 5V", "GND", "TXD", "RXD"],
+    plainSummary: "Lets a phone app talk wirelessly to Arduino or robot controllers.",
+    dontFryRule: "Step down Arduino 5V TX to 3.3V using 1kΩ and 2kΩ resistors before HC-05 RXD.",
     pins: [
       { id: "vcc", label: "VCC 5V", role: "power5v", voltage: "5V", localPos: [-0.36, 0.14, 0.68] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.12, 0.14, 0.68] },
@@ -467,69 +468,69 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   },
   {
     id: "nrf24",
-    name: "NRF24L01+ 2.4GHz Radio",
-    shortName: "NRF24L01",
-    category: "Displays/Comms",
-    operatingVoltage: "3.3V STRICT (Max 3.6V)",
-    logicLevel: "5V-Tolerant SPI",
+    name: "NRF24L01 Wireless Radio",
+    shortName: "2.4G Radio",
+    category: "Displays",
+    operatingVoltage: "3.3V ONLY",
+    logicLevel: "3.3V SPI",
     typicalCurrentMa: 15,
-    keyPins: ["VCC (3.3V ONLY!)", "GND", "CE", "CSN", "SCK/MOSI/MISO"],
-    dontFryRule:
-      "Feeding 5V to NRF24L01 VCC destroys the Nordic RF transceiver instantly. Solder a 10µF electrolytic capacitor directly across VCC and GND to prevent TX brownouts.",
+    keyPins: ["VCC 3.3V", "GND", "SPI"],
+    plainSummary: "Long-range low-power wireless link between two robot controllers.",
+    dontFryRule: "Connect strictly to 3.3V and place a 10µF capacitor across VCC and GND.",
     pins: [
       { id: "vcc", label: "VCC 3.3V", role: "power3v3", voltage: "3.3V", localPos: [-0.28, 0.16, 0.52] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [0.0, 0.16, 0.52] },
-      { id: "spi", label: "SPI BUS", role: "gpio3v3", voltage: "3.3V", localPos: [0.28, 0.16, 0.52] },
+      { id: "spi", label: "SPI", role: "gpio3v3", voltage: "3.3V", localPos: [0.28, 0.16, 0.52] },
     ],
   },
   {
     id: "buzzer",
-    name: "Piezo Active/Passive Buzzer",
+    name: "Active Piezo Buzzer",
     shortName: "Buzzer",
-    category: "Displays/Comms",
-    operatingVoltage: "3.3V–5V DC",
-    logicLevel: "Digital / PWM Tone",
-    typicalCurrentMa: 25,
-    keyPins: ["I/O Signal", "VCC", "GND"],
-    dontFryRule:
-      "Magnetic buzzers draw inductive current spikes — use a module with an onboard NPN driver transistor or add a 100Ω series resistor to protect 3.3V MCU pins.",
+    category: "Displays",
+    operatingVoltage: "3.3V–5V",
+    logicLevel: "Digital / Tone",
+    typicalCurrentMa: 22,
+    keyPins: ["VCC", "I/O", "GND"],
+    plainSummary: "Makes clear beeps and alarm tones for locks, gas alerts, and timers.",
+    dontFryRule: "Use a buzzer module with a driver transistor or add a 100Ω resistor on the signal pin.",
     pins: [
       { id: "vcc", label: "VCC 3.3V", role: "power3v3", voltage: "3.3V", localPos: [-0.22, 0.14, 0.52] },
-      { id: "io", label: "PWM I/O", role: "pwm", voltage: "3.3V", localPos: [0.0, 0.14, 0.52] },
+      { id: "io", label: "I/O", role: "pwm", voltage: "3.3V", localPos: [0.0, 0.14, 0.52] },
       { id: "gnd", label: "GND", role: "gnd", voltage: "0V", localPos: [0.22, 0.14, 0.52] },
     ],
   },
 
-  // ==================== POWER / PASSIVES (6) ====================
+  // ==================== POWER & WIRING (6) ====================
   {
     id: "breadboard",
-    name: "Half Breadboard (400-pt)",
+    name: "Mini Breadboard (400-pt)",
     shortName: "Breadboard",
-    category: "Power/Passives",
-    operatingVoltage: "0–12V (< 1A max rail)",
-    logicLevel: "Passive bus + 1k/2k divider",
+    category: "Power",
+    operatingVoltage: "Up to 1A max",
+    logicLevel: "Shared rails + divider",
     typicalCurrentMa: 0,
-    keyPins: ["+5V Bus", "GND Star Bus", "DIV 5V IN", "DIV 3.3V OUT"],
-    dontFryRule:
-      "Solderless breadboard clips are rated under 1A. Never route high-current motor or multi-servo power rails through a breadboard — use screw terminals.",
+    keyPins: ["+5V Rail", "GND Bus", "5V IN", "3.3V OUT"],
+    plainSummary: "Snap-in wiring board for linking sensors, resistors, and shared ground wires.",
+    dontFryRule: "Keep motor battery wires off the breadboard — use screw terminals for heavy current.",
     pins: [
       { id: "bus5v", label: "+5V Rail", role: "power5v", voltage: "5V", localPos: [-0.62, 0.26, 0.85] },
       { id: "busgnd", label: "GND Bus", role: "gnd", voltage: "0V", localPos: [-0.62, 0.26, -0.85] },
-      { id: "divin", label: "DIV 5V IN", role: "gpio5v", voltage: "5V", localPos: [0.22, 0.26, 0.35] },
+      { id: "divin", label: "DIV 5V", role: "gpio5v", voltage: "5V", localPos: [0.22, 0.26, 0.35] },
       { id: "divout", label: "DIV 3.3V", role: "gpio3v3", voltage: "3.3V", localPos: [0.22, 0.26, -0.35] },
     ],
   },
   {
     id: "lipo",
-    name: "2S 7.4V LiPo Battery",
-    shortName: "2S LiPo",
-    category: "Power/Passives",
-    operatingVoltage: "7.4V nom (8.4V full)",
-    logicLevel: "High-current DC Source",
+    name: "7.4V LiPo Battery Pack",
+    shortName: "LiPo Pack",
+    category: "Power",
+    operatingVoltage: "7.4V (8.4V full)",
+    logicLevel: "High-current battery",
     typicalCurrentMa: 0,
-    keyPins: ["VBAT+ (Red 7.4V)", "GND- (Black 0V)", "XT60"],
-    dontFryRule:
-      "Never short Red & Black leads (20A+ thermal runaway hazard) and never feed 7.4V directly into 5V or 3.3V pins — always regulate via buck converter or L298N +12V.",
+    keyPins: ["VBAT+ 7.4V", "GND-"],
+    plainSummary: "Rechargeable battery pack that powers mobile robots and strong motors.",
+    dontFryRule: "Never touch red and black wires together, and never plug 7.4V directly into a 5V pin.",
     pins: [
       { id: "vbat", label: "VBAT+ 7.4V", role: "powerVbat", voltage: "7.4V", localPos: [0.85, 0.2, 0.18] },
       { id: "gnd", label: "GND-", role: "gnd", voltage: "0V", localPos: [0.85, 0.2, -0.18] },
@@ -537,15 +538,15 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   },
   {
     id: "buck_5v",
-    name: "LM2596 5V 3A Buck Converter",
+    name: "5V 3A Buck Converter",
     shortName: "5V Buck",
-    category: "Power/Passives",
-    operatingVoltage: "7–35V IN → 5.0V OUT",
-    logicLevel: "Switched DC Regulator (3A)",
+    category: "Power",
+    operatingVoltage: "7–24V IN → 5V OUT",
+    logicLevel: "Regulated 5V (3A)",
     typicalCurrentMa: 10,
-    keyPins: ["IN+ (VBAT)", "IN- (GND)", "OUT+ (5.0V)", "OUT- (GND)"],
-    dontFryRule:
-      "ALWAYS measure and trim the brass potentiometer with a multimeter to 5.00V BEFORE connecting your MCU or servos — factory units often ship set to full input voltage!",
+    keyPins: ["IN+", "IN-", "OUT+ 5V", "OUT-"],
+    plainSummary: "Efficiently steps battery voltage down to steady 5V for servos and boards.",
+    dontFryRule: "Check OUT+ with a meter and turn the screw to 5.0V BEFORE connecting any board.",
     pins: [
       { id: "vin", label: "IN+ VBAT", role: "powerVbat", voltage: "7.4V", localPos: [-0.72, 0.16, 0.28] },
       { id: "gnd_in", label: "GND", role: "gnd", voltage: "0V", localPos: [-0.72, 0.16, -0.28] },
@@ -555,15 +556,15 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   },
   {
     id: "level_shifter",
-    name: "4-Ch Logic Level Shifter",
+    name: "4-Ch Voltage Shifter",
     shortName: "Level Shift",
-    category: "Power/Passives",
-    operatingVoltage: "HV 5V / LV 3.3V",
-    logicLevel: "Bidirectional BSS138",
+    category: "Power",
+    operatingVoltage: "5V HV / 3.3V LV",
+    logicLevel: "Two-way safe",
     typicalCurrentMa: 2,
-    keyPins: ["HV (5V)", "LV (3.3V)", "GND", "HV1–HV4", "LV1–LV4"],
-    dontFryRule:
-      "Both HV (5V) and LV (3.3V) reference rails plus shared GND must be connected for MOSFET shifting to work. Never swap HV and LV.",
+    keyPins: ["HV 5V", "LV 3.3V", "GND"],
+    plainSummary: "Safely translates 5V and 3.3V signals back and forth between boards and sensors.",
+    dontFryRule: "Connect HV to 5V, LV to 3.3V, and share GND — never swap the HV and LV sides.",
     pins: [
       { id: "hv", label: "HV 5V", role: "power5v", voltage: "5V", localPos: [-0.46, 0.14, 0.26] },
       { id: "hv1", label: "HV1 5V", role: "gpio5v", voltage: "5V", localPos: [-0.46, 0.14, -0.26] },
@@ -574,15 +575,15 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   },
   {
     id: "potentiometer",
-    name: "10kΩ Rotary Potentiometer",
-    shortName: "10kΩ Pot",
-    category: "Power/Passives",
-    operatingVoltage: "3.3V or 5V Reference",
-    logicLevel: "Ratiometric Analog Wiper",
+    name: "10kΩ Control Knob",
+    shortName: "10kΩ Knob",
+    category: "Power",
+    operatingVoltage: "3.3V or 5V",
+    logicLevel: "Analog Wiper",
     typicalCurrentMa: 1,
-    keyPins: ["VCC (Ref)", "WIPER (ADC)", "GND"],
-    dontFryRule:
-      "Wire the outer pin to 3.3V (not 5V) when feeding an ESP32/STM32/Pico ADC, otherwise turning the knob past 66% overdrives the ADC above 3.3V.",
+    keyPins: ["VCC", "WIPER", "GND"],
+    plainSummary: "Rotary dial for adjusting speed, servo angles, or sensitivity by hand.",
+    dontFryRule: "Connect VCC to 3.3V on ESP32/Pico so turning the dial never exceeds 3.3V.",
     pins: [
       { id: "vcc", label: "VCC", role: "power3v3", voltage: "3.3V", localPos: [-0.24, 0.16, 0.56] },
       { id: "wiper", label: "WIPER", role: "analog", voltage: "3.3V", localPos: [0.0, 0.16, 0.56] },
@@ -591,15 +592,15 @@ export const LIBRARY_PARTS: LibraryPartSpec[] = [
   },
   {
     id: "resistor_div",
-    name: "1kΩ / 2kΩ Voltage Divider",
-    shortName: "1k/2k Div",
-    category: "Power/Passives",
-    operatingVoltage: "5.0V IN → 3.33V OUT",
-    logicLevel: "Passive 2:3 Attenuator",
+    name: "1kΩ / 2kΩ Resistor Divider",
+    shortName: "1k/2k Divider",
+    category: "Power",
+    operatingVoltage: "5V IN → 3.3V OUT",
+    logicLevel: "Safe signal drop",
     typicalCurrentMa: 2,
-    keyPins: ["5V IN (Top R1)", "3.3V OUT (Mid)", "GND (Bottom R2)"],
-    dontFryRule:
-      "Place R1 (1kΩ) in series with the 5V signal and R2 (2kΩ) from the midpoint to GND. Swapping R1 and R2 produces 1.67V, which fails to register as logic HIGH.",
+    keyPins: ["5V IN", "3.3V OUT", "GND"],
+    plainSummary: "Two cheap resistors that safely lower a 5V sensor wire down to 3.3V.",
+    dontFryRule: "Put 1kΩ on the 5V input side and 2kΩ to GND — swapping them drops the signal too low.",
     pins: [
       { id: "in5v", label: "5V IN", role: "gpio5v", voltage: "5V", localPos: [-0.46, 0.16, 0.0] },
       { id: "out3v3", label: "3.3V OUT", role: "gpio3v3", voltage: "3.3V", localPos: [0.46, 0.16, 0.16] },
@@ -647,10 +648,23 @@ const HIGH_CURRENT_ACTUATORS = new Set<ComponentModelId>([
   "mg996r",
   "tt_motor",
   "neopixel",
+  "relay",
+]);
+
+const FIVE_VOLT_OUT_SENSORS = new Set<ComponentModelId>([
+  "hcsr04",
+  "mq2_gas",
+  "lcd1602",
+]);
+
+const STRICT_3V3_PARTS = new Set<ComponentModelId>([
+  "rfid_rc522",
+  "bmp280",
+  "nrf24",
 ]);
 
 /**
- * 100% Client-Side Deterministic Magic-Smoke Catcher (0 API Calls).
+ * 100% Client-Side Deterministic Safety Checker (0 API Calls, Plain English).
  */
 export function validateUserWire(
   fromComp: ComponentModelId,
@@ -675,24 +689,24 @@ export function validateUserWire(
   ) {
     return {
       severity: "critical",
-      title: "Direct Power-to-GND Short Circuit",
-      fix: "Disconnect immediately! Shorting VCC/VBAT to GND burns PCB traces or triggers LiPo thermal runaway.",
+      title: "Power wire shorted straight to Ground",
+      fix: "Remove this wire right away so power and GND never touch.",
     };
   }
 
-  // 2. 7.4V+ Battery connected directly to non-VBAT rail/GPIO
+  // 2. Battery connected directly to logic/5V pin
   if (
     (fromPin.role === "powerVbat" && toPin.role !== "powerVbat") ||
     (toPin.role === "powerVbat" && fromPin.role !== "powerVbat")
   ) {
     return {
       severity: "critical",
-      title: "High-Voltage Battery Directly Into 5V/Logic Pin",
-      fix: "Route 2S LiPo VBAT+ strictly into L298N +12V VM, A4988 VMOT, or LM2596 5V Buck IN+ — never into MCU or sensor pins.",
+      title: "7.4V battery connected to low-voltage pin",
+      fix: "Connect battery plus only to the motor driver VM or 5V buck input.",
     };
   }
 
-  // 3. 5V Signal or 5V Rail driven directly into 3.3V MCU / 3.3V-only module (BMP280, NRF24, ESP32, STM32, Pico, ESP8266)
+  // 3. 5V Signal or Rail into 3.3V board/sensor
   const has5vOut =
     roles.includes("gpio5vOut") ||
     (roles.includes("power5v") &&
@@ -705,10 +719,8 @@ export function validateUserWire(
   const targets3v3Device =
     THREE_VOLT_MCUS.has(fromComp) ||
     THREE_VOLT_MCUS.has(toComp) ||
-    fromComp === "bmp280" ||
-    toComp === "bmp280" ||
-    fromComp === "nrf24" ||
-    toComp === "nrf24" ||
+    STRICT_3V3_PARTS.has(fromComp) ||
+    STRICT_3V3_PARTS.has(toComp) ||
     fromComp === "hc05" ||
     toComp === "hc05";
 
@@ -718,33 +730,33 @@ export function validateUserWire(
   ) {
     return {
       severity: "critical",
-      title: "5V Signal / Rail Driven Into 3.3V Pin",
-      fix: "Insert a 1kΩ / 2kΩ voltage divider (5.0V × 2k / 3k = 3.33V) or 4-Ch Logic Level Shifter before connecting to a 3.3V pin.",
+      title: "5V signal can damage 3.3V pin",
+      fix: "Add a 1kΩ and 2kΩ resistor divider or connect to 3.3V power.",
     };
   }
 
-  // 4. Direct TT Motor driven by MCU GPIO
+  // 4. Direct DC Motor driven by board pin
   if (
     (fromComp === "tt_motor" && ALL_MCUS.has(toComp) && toPin.role !== "gnd") ||
     (toComp === "tt_motor" && ALL_MCUS.has(fromComp) && fromPin.role !== "gnd")
   ) {
     return {
       severity: "critical",
-      title: "DC Motor Driven Directly From MCU Pin",
-      fix: "MCU GPIOs max out at 20–40mA and lack flyback protection. Route the TT motor through an L298N H-bridge instead.",
+      title: "Motor connected straight to board pin",
+      fix: "Drive the motor through an L298N driver instead of a board pin.",
     };
   }
 
-  // 5. ESP32 Strapping Pin Trap
+  // 5. ESP32 Startup Pin Conflict
   if (roles.includes("strap")) {
     return {
       severity: "warning",
-      title: "ESP32 Boot-Strap Pin Conflict (GPIO12)",
-      fix: "Driving GPIO12 HIGH at boot switches internal flash to 1.8V and prevents startup. Move to GPIO18, GPIO5, or GPIO25.",
+      title: "Startup pin GPIO12 can block boot",
+      fix: "Move this wire to safe pin GPIO18, GPIO5, or GPIO25 instead.",
     };
   }
 
-  // 6. High-current Actuator powered directly from MCU 5V/3.3V
+  // 6. Heavy motor/servo powered from board 5V pin
   const isActuatorPower =
     (HIGH_CURRENT_ACTUATORS.has(fromComp) && fromPin.role === "power5v") ||
     (HIGH_CURRENT_ACTUATORS.has(toComp) && toPin.role === "power5v");
@@ -756,23 +768,26 @@ export function validateUserWire(
   if (isActuatorPower && isMcuPower) {
     return {
       severity: "warning",
-      title: "High-Current Actuator Powered From MCU Rail",
-      fix: "Stall spikes (>650mA) brown-out the MCU or blow the USB polyfuse. Power actuators from an external LM2596 5V buck rail with shared GND.",
+      title: "Heavy load powered from board 5V",
+      fix: "Power servos or pumps from an external 5V supply with shared GND.",
     };
   }
 
   return null;
 }
 
+/**
+ * Monotone architectural wire colors (Carbon, Titanium & Silver-Ice palette).
+ */
 export function pickWireColor(roleA: PinRole, roleB: PinRole): string {
   if (roleA === "gnd" || roleB === "gnd") return "#3F4652";
-  if (roleA === "powerVbat" || roleB === "powerVbat") return "#E5534B";
-  if (roleA === "power5v" || roleB === "power5v") return "#E2A15F";
-  if (roleA === "power3v3" || roleB === "power3v3") return "#C8CFD8";
-  if (roleA === "i2c" || roleB === "i2c") return "#8E95A2";
-  if (roleA === "pwm" || roleB === "pwm") return "#D49553";
-  if (roleA === "gpio5vOut" || roleB === "gpio5vOut") return "#E5534B";
-  return "#9CA3AF";
+  if (roleA === "powerVbat" || roleB === "powerVbat") return "#FDA4AF";
+  if (roleA === "power5v" || roleB === "power5v") return "#F4F6FA";
+  if (roleA === "power3v3" || roleB === "power3v3") return "#C4D5F2";
+  if (roleA === "i2c" || roleB === "i2c") return "#94A3B8";
+  if (roleA === "pwm" || roleB === "pwm") return "#D4DEE8";
+  if (roleA === "gpio5vOut" || roleB === "gpio5vOut") return "#FDA4AF";
+  return "#8D95A5";
 }
 
 export function checkMissingCommonGround(wires: UserWire[]): boolean {
@@ -803,6 +818,305 @@ export function checkMissingCommonGround(wires: UserWire[]): boolean {
     }
   }
   return hasExternalSignal && !hasSharedGnd;
+}
+
+/* ============================================================================
+   1-CLICK INSTANT BOARD SWAPPER (0 API CALLS — DETERMINISTIC PIN & VOLTAGE REMAPPING)
+   ============================================================================ */
+
+interface BoardPinProfile {
+  modelId: ComponentModelId;
+  shortName: string;
+  bomName: string;
+  bomSpec: string;
+  costPkr: number;
+  costUsd: number;
+  currentMa: number;
+  is3v3: boolean;
+  pins: {
+    pwr5v: { id: string; label: string };
+    pwr3v3: { id: string; label: string };
+    gnd: { id: string; label: string };
+    pwm: { id: string; label: string };
+    gpioA: { id: string; label: string };
+    gpioB: { id: string; label: string };
+    analog: { id: string; label: string };
+    i2cScl: { id: string; label: string };
+    i2cSda: { id: string; label: string };
+  };
+}
+
+const BOARD_PROFILES: Record<TargetMcu, BoardPinProfile> = {
+  ESP32: {
+    modelId: "esp32",
+    shortName: "ESP32",
+    bomName: "ESP32 DevKit",
+    bomSpec: "3.3V Wi-Fi / BLE Board",
+    costPkr: 1850,
+    costUsd: 6.6,
+    currentMa: 120,
+    is3v3: true,
+    pins: {
+      pwr5v: { id: "vin", label: "ESP32 VIN (5V)" },
+      pwr3v3: { id: "3v3", label: "ESP32 3V3" },
+      gnd: { id: "gnd", label: "ESP32 GND" },
+      pwm: { id: "gpio25", label: "GPIO25" },
+      gpioA: { id: "gpio5", label: "GPIO5" },
+      gpioB: { id: "gpio18", label: "GPIO18" },
+      analog: { id: "gpio34", label: "GPIO34 (ADC)" },
+      i2cScl: { id: "sda", label: "GPIO22 (SCL)" },
+      i2cSda: { id: "sda", label: "GPIO21 (SDA)" },
+    },
+  },
+  "Arduino Uno": {
+    modelId: "arduino",
+    shortName: "Arduino Uno",
+    bomName: "Arduino Uno R3",
+    bomSpec: "5V Beginner Board",
+    costPkr: 1450,
+    costUsd: 5.2,
+    currentMa: 48,
+    is3v3: false,
+    pins: {
+      pwr5v: { id: "5v", label: "Uno 5V" },
+      pwr3v3: { id: "5v", label: "Uno 3.3V" },
+      gnd: { id: "gnd", label: "Uno GND" },
+      pwm: { id: "d9", label: "D9 (PWM)" },
+      gpioA: { id: "d5", label: "D5" },
+      gpioB: { id: "d6", label: "D6" },
+      analog: { id: "a0", label: "A0 (Analog)" },
+      i2cScl: { id: "d5", label: "A5 (SCL)" },
+      i2cSda: { id: "d6", label: "A4 (SDA)" },
+    },
+  },
+  STM32: {
+    modelId: "stm32",
+    shortName: "STM32",
+    bomName: "STM32 Blue Pill",
+    bomSpec: "3.3V ARM Cortex-M3",
+    costPkr: 1350,
+    costUsd: 4.8,
+    currentMa: 65,
+    is3v3: true,
+    pins: {
+      pwr5v: { id: "5v", label: "STM32 5V" },
+      pwr3v3: { id: "3v3", label: "STM32 3V3" },
+      gnd: { id: "gnd", label: "STM32 GND" },
+      pwm: { id: "pa8", label: "PA8 (PWM)" },
+      gpioA: { id: "pa8", label: "PA8" },
+      gpioB: { id: "pb9", label: "PB9" },
+      analog: { id: "pa8", label: "PA0 (ADC)" },
+      i2cScl: { id: "pb8", label: "PB8 (SCL)" },
+      i2cSda: { id: "pb9", label: "PB9 (SDA)" },
+    },
+  },
+  "Raspberry Pi Pico": {
+    modelId: "rpi",
+    shortName: "Pico",
+    bomName: "Raspberry Pi Pico",
+    bomSpec: "3.3V Dual-Core RP2040",
+    costPkr: 1550,
+    costUsd: 5.5,
+    currentMa: 75,
+    is3v3: true,
+    pins: {
+      pwr5v: { id: "vsys", label: "Pico VSYS (5V)" },
+      pwr3v3: { id: "3v3", label: "Pico 3V3" },
+      gnd: { id: "gnd", label: "Pico GND" },
+      pwm: { id: "gp15", label: "GP15 (PWM)" },
+      gpioA: { id: "gp15", label: "GP15" },
+      gpioB: { id: "gp4", label: "GP14" },
+      analog: { id: "gp15", label: "GP26 (ADC0)" },
+      i2cScl: { id: "gp4", label: "GP5 (SCL)" },
+      i2cSda: { id: "gp4", label: "GP4 (SDA)" },
+    },
+  },
+};
+
+function mapSignalToBoardPin(
+  signalType: string,
+  voltage: string,
+  profile: BoardPinProfile,
+  idx: number
+): { id: string; label: string } {
+  const sig = signalType.toUpperCase();
+  if (sig === "GND") return profile.pins.gnd;
+  if (sig === "PWR") {
+    return voltage.includes("3.3") ? profile.pins.pwr3v3 : profile.pins.pwr5v;
+  }
+  if (sig === "PWM") return profile.pins.pwm;
+  if (sig === "ANALOG") return profile.pins.analog;
+  if (sig === "I2C") return idx % 2 === 0 ? profile.pins.i2cScl : profile.pins.i2cSda;
+  return idx % 2 === 0 ? profile.pins.gpioA : profile.pins.gpioB;
+}
+
+export function swapBlueprintBoard(
+  bp: ArchitectBlueprint,
+  nextMcu: TargetMcu
+): ArchitectBlueprint {
+  if (bp.recommended_mcu === nextMcu && bp.target_mcu === nextMcu) {
+    return bp;
+  }
+
+  const profile = BOARD_PROFILES[nextMcu];
+  const oldMcuId = mcuToModelId(bp.recommended_mcu);
+  const newMcuId = profile.modelId;
+
+  const nextComponents: ComponentModelId[] = bp.component_models.map((c) =>
+    ALL_MCUS.has(c) ? newMcuId : c
+  );
+  if (!nextComponents.includes(newMcuId)) {
+    nextComponents.unshift(newMcuId);
+  }
+
+  const has5vOutSensor = nextComponents.some((c) => FIVE_VOLT_OUT_SENSORS.has(c));
+  const hasStrict3v3Part = nextComponents.some((c) => STRICT_3V3_PARTS.has(c));
+
+  const nextConnections = bp.wiring_svg_connections.map((conn, idx) => {
+    const fromIsMcu = ALL_MCUS.has(conn.fromComponent) || conn.fromComponent === oldMcuId;
+    const toIsMcu = ALL_MCUS.has(conn.toComponent) || conn.toComponent === oldMcuId;
+    const mapped = mapSignalToBoardPin(conn.signalType, conn.voltage, profile, idx);
+
+    return {
+      ...conn,
+      fromComponent: fromIsMcu ? newMcuId : conn.fromComponent,
+      fromPin: fromIsMcu ? mapped.id : conn.fromPin,
+      toComponent: toIsMcu ? newMcuId : conn.toComponent,
+      toPin: toIsMcu ? mapped.id : conn.toPin,
+      voltage:
+        conn.signalType === "GPIO" || conn.signalType === "PWM" || conn.signalType === "CTRL"
+          ? profile.is3v3
+            ? "3.3V"
+            : "5.0V"
+          : conn.voltage,
+    };
+  });
+
+  const nextPinout = bp.pinout_matrix.map((row, idx) => {
+    const isBoardTarget =
+      /esp|stm|uno|pico|gpio|pb|pa|gp|d\d|a\d|3v3|vin|5v|gnd/i.test(row.mcuPin);
+    if (!isBoardTarget) return row;
+    const mapped = mapSignalToBoardPin(row.signalType, row.voltage, profile, idx);
+    const needsDividerNote =
+      profile.is3v3 && /echo|ao|mq-2|5v/i.test(row.componentPin);
+    return {
+      ...row,
+      mcuPin: needsDividerNote ? `${mapped.label} (via 1k/2k)` : mapped.label,
+      voltage:
+        row.signalType === "GND"
+          ? "0V"
+          : row.signalType === "PWR"
+            ? row.voltage
+            : profile.is3v3
+              ? "3.3V"
+              : "5.0V",
+      safetyNote: needsDividerNote
+        ? "Use 1kΩ + 2kΩ divider for 3.3V board"
+        : row.safetyNote,
+    };
+  });
+
+  // Recalculate voltage hazards deterministically for the new board
+  const retainedHazards = bp.hazards.filter(
+    (h) => !h.id.startsWith("swap-") && !/5v.*3\.3v|strapping|boot-pin/i.test(h.title)
+  );
+  const nextHazards: SafetyHazard[] = [...retainedHazards];
+
+  if (profile.is3v3 && has5vOutSensor) {
+    nextHazards.unshift({
+      id: `swap-5v-3v3-${newMcuId}`,
+      title: `5V sensor can damage ${profile.shortName} 3.3V pin`,
+      severity: "critical",
+      category: "Voltage Safety",
+      description: `${profile.shortName} pins only accept 3.3V maximum.`,
+      fix: "Add a 1kΩ and 2kΩ resistor divider to drop 5V down to 3.3V.",
+      affectedPins: `5V Signal → ${profile.pins.gpioB.label}`,
+      riskPoints: 32,
+    });
+  }
+
+  if (!profile.is3v3 && hasStrict3v3Part) {
+    nextHazards.unshift({
+      id: `swap-3v3-part-${newMcuId}`,
+      title: "3.3V module must not connect to Uno 5V",
+      severity: "critical",
+      category: "Voltage Safety",
+      description: "Sensors like RFID RC522 or BMP280 burn if powered from 5V.",
+      fix: "Power the sensor from Uno 3.3V and shift data pins down to 3.3V.",
+      affectedPins: "Sensor VCC → Uno 3.3V",
+      riskPoints: 30,
+    });
+  }
+
+  if (nextMcu === "ESP32") {
+    nextHazards.push({
+      id: "swap-esp32-boot",
+      title: "Keep ESP32 startup pins clear",
+      severity: "warning",
+      category: "Pin Choice",
+      description: "Wiring loads to GPIO0, GPIO2, or GPIO12 can stop the board booting.",
+      fix: "Use safe pins GPIO5, GPIO18, GPIO25, and GPIO34 instead.",
+      affectedPins: "GPIO5, GPIO18, GPIO25",
+      riskPoints: 10,
+    });
+  }
+
+  const nextBom = bp.bom.map((item, idx) =>
+    idx === 0
+      ? {
+          ...item,
+          part: profile.bomName,
+          spec: profile.bomSpec,
+          estimated_cost_pkr: profile.costPkr,
+          estimated_cost_usd: profile.costUsd,
+          current_ma: profile.currentMa,
+        }
+      : item
+  );
+
+  const oldMcuMa = bp.bom[0]?.current_ma ?? 100;
+  const deltaMa = profile.currentMa - oldMcuMa;
+  const nextPeak = Math.max(40, bp.power_budget.total_ma_peak + deltaMa);
+  const nextIdle = Math.max(25, bp.power_budget.total_ma_idle + deltaMa);
+
+  const slug = bp.project_title.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  const ext = nextMcu === "STM32" ? "c" : "ino";
+  const nextFilename = `${profile.modelId}_${slug}.${ext}`;
+  const boardHeader = `// Board switched to ${nextMcu} (${profile.is3v3 ? "3.3V" : "5V"} logic) — PinWise instant preview\n`;
+  const cleanOldCode = bp.starter_code.replace(/^\/\/ Board switched to .*\n/, "");
+  const nextCode = `${boardHeader}${cleanOldCode}`;
+
+  const totalRisk = Math.min(
+    88,
+    Math.max(12, nextHazards.reduce((s, h) => s + h.riskPoints, 0))
+  );
+
+  return {
+    ...bp,
+    recommended_mcu: nextMcu,
+    target_mcu: nextMcu,
+    base_risk_score: totalRisk,
+    component_models: nextComponents,
+    components_3d: nextComponents,
+    hazards: nextHazards,
+    pinout_matrix: nextPinout,
+    wiring_svg_connections: nextConnections,
+    bom: nextBom,
+    power_budget: {
+      ...bp.power_budget,
+      total_ma_idle: nextIdle,
+      total_ma_peak: nextPeak,
+      usb_safe: nextPeak <= 480,
+    },
+    firmware_filename: nextFilename,
+    starter_code: nextCode,
+    starter_firmware: {
+      ...bp.starter_firmware,
+      filename: nextFilename,
+      code: nextCode,
+      framework: nextMcu === "STM32" ? "STM32Cube HAL" : `${nextMcu} Arduino C++`,
+    },
+  };
 }
 
 /* ============================================================================
@@ -946,10 +1260,10 @@ export function gradeViva(
 }
 
 /* ============================================================================
-   LOCALSTORAGE CACHE + BYOK KEY HELPERS (0 API CALLS ON RELOAD)
+   LOCALSTORAGE CACHE + BYOK KEY HELPERS
    ============================================================================ */
 
-const CACHE_STORAGE_KEY = "pinwise_architect_cache_v2";
+const CACHE_STORAGE_KEY = "pinwise_architect_cache_v3";
 const BYOK_STORAGE_KEY = "pinwise_byok_gemini_key";
 
 export interface CachedProjectEntry {
@@ -1091,7 +1405,7 @@ export function exportBomCsv(bp: ArchitectBlueprint) {
       bp.power_budget.total_ma_peak,
       totalPkr,
       totalUsd.toFixed(2),
-      "Estimated lab kit total",
+      "Estimated kit total",
     ]
       .map(esc)
       .join(",")
@@ -1099,7 +1413,7 @@ export function exportBomCsv(bp: ArchitectBlueprint) {
   const slug = bp.project_title.toLowerCase().replace(/[^a-z0-9]+/g, "_");
   triggerBlobDownload(
     [header.join(","), ...rows].join("\n"),
-    `${slug}_bom.csv`,
+    `${slug}_parts.csv`,
     "text/csv;charset=utf-8"
   );
 }
@@ -1120,7 +1434,7 @@ export function exportSvgAsPng(svgElement: SVGSVGElement, filename: string) {
     canvas.height = h;
     const ctx = canvas.getContext("2d");
     if (ctx) {
-      ctx.fillStyle = "#060709";
+      ctx.fillStyle = "#050608";
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(img, 0, 0, w, h);
       canvas.toBlob((blob) => {

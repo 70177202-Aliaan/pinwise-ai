@@ -18,6 +18,7 @@ import {
   loadUserApiKey,
   pickWireColor,
   saveUserApiKey,
+  swapBlueprintBoard,
   validateUserWire,
   type CachedProjectEntry,
 } from "./hardware-engine";
@@ -25,13 +26,14 @@ import type {
   ApiStatus,
   ArchitectBlueprint,
   ArchitectMcuChoice,
-  ArchitectSubTab,
   Bench3DMode,
   BenchDiagnostic,
   BudgetTier,
+  BuildOutputTab,
   ComponentModelId,
   SerialLogEntry,
   StudioTab,
+  TargetMcu,
   UserWire,
 } from "./types";
 
@@ -39,12 +41,19 @@ interface WorkbenchContextValue {
   // Studio navigation & modals
   activeTab: StudioTab;
   setActiveTab: (tab: StudioTab) => void;
-  architectSubTab: ArchitectSubTab;
-  setArchitectSubTab: (tab: ArchitectSubTab) => void;
+  buildOutputTab: BuildOutputTab;
+  setBuildOutputTab: (tab: BuildOutputTab) => void;
   labCalcOpen: boolean;
   setLabCalcOpen: (open: boolean) => void;
   apiModalOpen: boolean;
   setApiModalOpen: (open: boolean) => void;
+
+  // Signature features: Exploded 3D View + Live Pin-to-3D Highlight Sync + 1-Click Board Swap
+  explodedView: boolean;
+  setExplodedView: React.Dispatch<React.SetStateAction<boolean>>;
+  highlightedPinIdx: number | null;
+  setHighlightedPinIdx: (idx: number | null) => void;
+  swapBoard: (mcu: TargetMcu) => void;
 
   // API & BYOK key
   apiStatus: ApiStatus | null;
@@ -52,7 +61,7 @@ interface WorkbenchContextValue {
   userApiKey: string;
   updateUserApiKey: (key: string) => void;
 
-  // Active project + 5 presets + cached custom projects
+  // Active project + presets + cached custom projects
   activePresetId: string | null;
   cachedProjects: CachedProjectEntry[];
   refreshCachedProjects: () => void;
@@ -105,7 +114,7 @@ interface WorkbenchContextValue {
   powerTripReason: string | null;
   toggleVirtualPower: () => void;
 
-  // Live Bench state
+  // Live Help state
   serialConnected: boolean;
   setSerialConnected: (v: boolean) => void;
   baudRate: 9600 | 115200;
@@ -120,7 +129,7 @@ interface WorkbenchContextValue {
   faultsInjected: string[];
   recordFaultInjected: (label: string) => void;
 
-  // Sign-Off & 3-Question Viva (never hardcoded student names/IDs)
+  // Report & 3-Question Viva (always clean empty placeholders)
   studentName: string;
   setStudentName: (v: string) => void;
   studentId: string;
@@ -155,33 +164,39 @@ const DEFAULT_PRESET = DEMO_PRESETS[0];
 
 export function WorkbenchProvider({
   children,
-  initialTab = "architect",
+  initialTab = "build",
 }: {
   children: React.ReactNode;
   initialTab?: StudioTab;
 }) {
   const [activeTab, setActiveTab] = useState<StudioTab>(initialTab);
-  const [architectSubTab, setArchitectSubTab] = useState<ArchitectSubTab>("audit");
+  const [buildOutputTab, setBuildOutputTab] = useState<BuildOutputTab>("wiring");
   const [labCalcOpen, setLabCalcOpen] = useState(false);
   const [apiModalOpen, setApiModalOpen] = useState(false);
+
+  const [explodedView, setExplodedView] = useState(false);
+  const [highlightedPinIdx, setHighlightedPinIdx] = useState<number | null>(null);
 
   const [apiStatus, setApiStatus] = useState<ApiStatus | null>(null);
   const [userApiKey, setUserApiKey] = useState("");
   const [cachedProjects, setCachedProjects] = useState<CachedProjectEntry[]>([]);
 
-  // Active project — initialized with Pre-Baked Preset 1 (0 API calls)
   const [activePresetId, setActivePresetId] = useState<string | null>(DEFAULT_PRESET.id);
-  const [description, setDescription] = useState(DEFAULT_PRESET.description);
+  const [description, setDescription] = useState("");
   const [targetMcuChoice, setTargetMcuChoice] = useState<ArchitectMcuChoice>("Auto");
   const [budgetTier, setBudgetTier] = useState<BudgetTier>("Student Low-Cost");
   const [blueprint, setBlueprintState] = useState<ArchitectBlueprint>(
     DEFAULT_PRESET.sampleBlueprint
   );
-  const [blueprintSourceTag, setBlueprintSourceTag] = useState("Pre-baked · 0 API calls");
+  const [blueprintSourceTag, setBlueprintSourceTag] = useState("Sample project");
   const [rejectionReason, setRejectionReason] = useState<string | null>(null);
 
   const [resolvedHazardIds, setResolvedHazardIds] = useState<string[]>([]);
-  const [completedStepIds, setCompletedStepIds] = useState<string[]>(["step-esp-1"]);
+  const [completedStepIds, setCompletedStepIds] = useState<string[]>(
+    DEFAULT_PRESET.sampleBlueprint.bringup_checklist[0]
+      ? [DEFAULT_PRESET.sampleBlueprint.bringup_checklist[0].id]
+      : []
+  );
 
   // 3D Bench state
   const [bench3DMode, setBench3DMode] = useState<Bench3DMode>("orbit");
@@ -202,7 +217,7 @@ export function WorkbenchProvider({
   const [powerState, setPowerState] = useState<"off" | "energized" | "tripped">("off");
   const [powerTripReason, setPowerTripReason] = useState<string | null>(null);
 
-  // Live Bench state
+  // Live Help state
   const [serialConnected, setSerialConnected] = useState(false);
   const [baudRate, setBaudRate] = useState<9600 | 115200>(115200);
   const [serialLogs, setSerialLogs] = useState<SerialLogEntry[]>([]);
@@ -210,13 +225,12 @@ export function WorkbenchProvider({
   const [diagnostics, setDiagnostics] = useState<BenchDiagnostic[]>([]);
   const [faultsInjected, setFaultsInjected] = useState<string[]>([]);
 
-  // Sign-Off + Viva state (always empty placeholders)
+  // Report + Viva state (always empty placeholders)
   const [studentName, setStudentName] = useState("");
   const [studentId, setStudentId] = useState("");
   const [instructorNotes, setInstructorNotes] = useState("");
   const [vivaAnswers, setVivaAnswers] = useState<Record<string, number>>({});
 
-  // Hydrate BYOK key + cached projects on mount
   useEffect(() => {
     queueMicrotask(() => {
       setUserApiKey(loadUserApiKey());
@@ -228,7 +242,7 @@ export function WorkbenchProvider({
     setCachedProjects(getAllCachedBlueprints());
   }, []);
 
-  // Guided build auto-play interval (0 API calls)
+  // Guided build auto-play
   useEffect(() => {
     if (!guidedPlaying || bench3DMode !== "guided") return;
     const maxSteps = Math.max(1, blueprint.wiring_svg_connections.length);
@@ -268,8 +282,14 @@ export function WorkbenchProvider({
   }, []);
 
   const setBlueprint = useCallback(
-    (bp: ArchitectBlueprint, sourceLabel = "Gemini · 2.5-flash") => {
-      setBlueprintState(bp);
+    (bp: ArchitectBlueprint, sourceLabel = "Generated blueprint") => {
+      const models =
+        bp.components_3d && bp.components_3d.length > 0
+          ? bp.components_3d
+          : bp.component_models;
+      const safeModels: ComponentModelId[] =
+        models.length > 0 ? models : ["esp32", "breadboard"];
+      setBlueprintState({ ...bp, component_models: safeModels, components_3d: safeModels });
       setBlueprintSourceTag(sourceLabel);
       setActivePresetId(null);
       setResolvedHazardIds([]);
@@ -277,9 +297,8 @@ export function WorkbenchProvider({
       setVivaAnswers({});
       setRejectionReason(null);
       setSoloInspectPart(null);
-      setPlacedComponents(
-        bp.component_models.length > 0 ? bp.component_models : ["esp32", "breadboard"]
-      );
+      setHighlightedPinIdx(null);
+      setPlacedComponents(safeModels);
       setGuidedStep(bp.wiring_svg_connections.length);
       setGuidedPlaying(false);
       setUserWires([]);
@@ -298,7 +317,7 @@ export function WorkbenchProvider({
     setActivePresetId(preset.id);
     setDescription(preset.description);
     setBlueprintState(bp);
-    setBlueprintSourceTag("Pre-baked · 0 API calls");
+    setBlueprintSourceTag("Sample project");
     setResolvedHazardIds([]);
     setCompletedStepIds(
       bp.bringup_checklist[0] ? [bp.bringup_checklist[0].id] : []
@@ -306,6 +325,7 @@ export function WorkbenchProvider({
     setVivaAnswers({});
     setRejectionReason(null);
     setSoloInspectPart(null);
+    setHighlightedPinIdx(null);
     setPlacedComponents(bp.component_models);
     setGuidedStep(bp.wiring_svg_connections.length);
     setGuidedPlaying(false);
@@ -320,12 +340,13 @@ export function WorkbenchProvider({
     setActivePresetId(null);
     setDescription(bp.summary || bp.project_title);
     setBlueprintState(bp);
-    setBlueprintSourceTag("Cached · 0 API calls");
+    setBlueprintSourceTag("Saved locally");
     setResolvedHazardIds([]);
     setCompletedStepIds([]);
     setVivaAnswers({});
     setRejectionReason(null);
     setSoloInspectPart(null);
+    setHighlightedPinIdx(null);
     setPlacedComponents(
       bp.component_models.length > 0 ? bp.component_models : ["esp32", "breadboard"]
     );
@@ -336,6 +357,30 @@ export function WorkbenchProvider({
     setPowerState("off");
     setPowerTripReason(null);
   }, []);
+
+  // Signature Feature #2: 1-Click Instant Board Swap (0ms, 0 API calls)
+  const swapBoard = useCallback(
+    (mcu: TargetMcu) => {
+      setBlueprintState((prev) => {
+        const swapped = swapBlueprintBoard(prev, mcu);
+        setPlacedComponents(swapped.component_models);
+        setGuidedStep(swapped.wiring_svg_connections.length);
+        return swapped;
+      });
+      setResolvedHazardIds([]);
+      setHighlightedPinIdx(null);
+      setPowerState("off");
+      setPowerTripReason(null);
+      setBlueprintSourceTag(`Switched to ${mcu}`);
+      appendSerialLogs([
+        {
+          text: `[BOARD] Switched to ${mcu} — pins & voltage checks updated`,
+          level: "system",
+        },
+      ]);
+    },
+    [appendSerialLogs]
+  );
 
   const toggleHazardResolved = useCallback((id: string) => {
     setResolvedHazardIds((prev) =>
@@ -377,7 +422,7 @@ export function WorkbenchProvider({
     setPowerTripReason(null);
     if (target) {
       appendSerialLogs([
-        { text: `[SAFETY] Applied fix: ${target.title}`, level: "success" },
+        { text: `[SAFE] Marked fixed: ${target.title}`, level: "success" },
       ]);
     }
   }, [blueprint.hazards, resolvedHazardIds, appendSerialLogs]);
@@ -418,7 +463,7 @@ export function WorkbenchProvider({
         toPinLabel: `${getLibraryPart(toComp).shortName} ${pinB.label}`,
         color:
           hazard?.severity === "critical"
-            ? "#EF4444"
+            ? "#FB7185"
             : pickWireColor(pinA.role, pinB.role),
         hazard,
       };
@@ -430,7 +475,7 @@ export function WorkbenchProvider({
         setPowerState((p) => (p === "energized" ? "tripped" : p));
         appendSerialLogs([
           {
-            text: `[3D WIRE ${hazard.severity.toUpperCase()}] ${hazard.title} (${wire.fromPinLabel} -> ${wire.toPinLabel})`,
+            text: `[WIRE CHECK] ${hazard.title} (${wire.fromPinLabel} → ${wire.toPinLabel})`,
             level: hazard.severity === "critical" ? "error" : "warn",
           },
         ]);
@@ -536,7 +581,6 @@ export function WorkbenchProvider({
     const checklistCompletionPct =
       totalSteps > 0 ? Math.round((completedCount / totalSteps) * 100) : 0;
 
-    // Lab Readiness Score (0-100): 35 hazards + 35 checklist + 15 viva + 15 live bench/power
     const totalHazards = blueprint.hazards.length;
     const hazardRatio =
       totalHazards > 0
@@ -585,7 +629,7 @@ export function WorkbenchProvider({
     if (powerState === "energized") {
       setPowerState("off");
       setPowerTripReason(null);
-      appendSerialLogs([{ text: "[PWR] Virtual bench powered OFF", level: "system" }]);
+      appendSerialLogs([{ text: "[POWER] Virtual bench turned OFF", level: "system" }]);
       return;
     }
 
@@ -594,16 +638,15 @@ export function WorkbenchProvider({
       const msg = `${critWire.hazard.title} — ${critWire.hazard.fix}`;
       setPowerState("tripped");
       setPowerTripReason(msg);
-      appendSerialLogs([{ text: `[GATEKEEPER TRIP] ${msg}`, level: "error" }]);
+      appendSerialLogs([{ text: `[BLOCKED] ${msg}`, level: "error" }]);
       return;
     }
 
     if (computed.missingCommonGround) {
-      const msg =
-        "Missing Common Ground — connect MCU GND to external driver/battery GND before energizing.";
+      const msg = "Connect board GND to your motor driver or battery GND first.";
       setPowerState("tripped");
       setPowerTripReason(msg);
-      appendSerialLogs([{ text: `[GATEKEEPER TRIP] ${msg}`, level: "error" }]);
+      appendSerialLogs([{ text: `[BLOCKED] ${msg}`, level: "error" }]);
       return;
     }
 
@@ -611,10 +654,10 @@ export function WorkbenchProvider({
       (h) => h.severity === "critical" && !resolvedHazardIds.includes(h.id)
     );
     if (unresolvedCrit) {
-      const msg = `${unresolvedCrit.title} (${unresolvedCrit.affectedPins}) — ${unresolvedCrit.fix}`;
+      const msg = `${unresolvedCrit.title} — ${unresolvedCrit.fix}`;
       setPowerState("tripped");
       setPowerTripReason(msg);
-      appendSerialLogs([{ text: `[GATEKEEPER TRIP] ${msg}`, level: "error" }]);
+      appendSerialLogs([{ text: `[BLOCKED] ${msg}`, level: "error" }]);
       return;
     }
 
@@ -622,7 +665,7 @@ export function WorkbenchProvider({
     setPowerTripReason(null);
     appendSerialLogs([
       {
-        text: "[PWR] Virtual bench energized — all rails nominal",
+        text: "[POWER] Virtual bench powered ON — all checks safe",
         level: "success",
       },
     ]);
@@ -638,12 +681,17 @@ export function WorkbenchProvider({
   const value: WorkbenchContextValue = {
     activeTab,
     setActiveTab,
-    architectSubTab,
-    setArchitectSubTab,
+    buildOutputTab,
+    setBuildOutputTab,
     labCalcOpen,
     setLabCalcOpen,
     apiModalOpen,
     setApiModalOpen,
+    explodedView,
+    setExplodedView,
+    highlightedPinIdx,
+    setHighlightedPinIdx,
+    swapBoard,
     apiStatus,
     setApiStatus,
     userApiKey,

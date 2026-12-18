@@ -42,6 +42,40 @@ export function collectApiKeys(request?: Request): string[] {
   return keys;
 }
 
+/**
+ * Builds a speed-first deduplicated free-tier fallback chain.
+ * Pushes slower reasoning models (like `gemini-4-hydrogen`) to the very end
+ * so fast Flash-Lite / Flash models respond in 3–6 seconds.
+ */
+export function buildFastModelChain(
+  envPrimary?: string,
+  envFallback?: string
+): string[] {
+  const slowModels = new Set(["gemini-4-hydrogen"]);
+  const ordered: string[] = [];
+  const deferred: string[] = [];
+
+  const add = (m?: string) => {
+    const clean = m?.trim();
+    if (!clean) return;
+    if (slowModels.has(clean)) {
+      if (!deferred.includes(clean)) deferred.push(clean);
+      return;
+    }
+    if (!ordered.includes(clean)) ordered.push(clean);
+  };
+
+  add("gemini-3.5-flash-lite");
+  add("gemini-3.8-flash");
+  add("gemini-3.6-flash");
+  add(envFallback);
+  add(envPrimary);
+  add("gemini-2.5-flash-lite");
+  add("gemini-2.5-flash");
+
+  return [...ordered, ...deferred];
+}
+
 function getErrorCodeAndText(err: unknown): {
   statusCode: number | null;
   lowerText: string;
@@ -156,8 +190,7 @@ export function isAuthKeyError(err: unknown): boolean {
 }
 
 /**
- * Converts any Gemini SDK or network error into a clean, human-readable message
- * (never exposes raw JSON error strings to the client).
+ * Converts any Gemini SDK or network error into plain, everyday English.
  */
 export function formatHumanGeminiError(
   err: unknown,
@@ -167,7 +200,7 @@ export function formatHumanGeminiError(
     return {
       status: 401,
       message:
-        "The configured Gemini API key was rejected. Verify GEMINI_API_KEY or update your personal key in API settings.",
+        "Your Gemini API key was rejected. Check GEMINI_API_KEY or update your personal key in API settings.",
     };
   }
 
@@ -175,7 +208,7 @@ export function formatHumanGeminiError(
     return {
       status: 429,
       message:
-        "Gemini rate limits were reached across all fallback models. Wait a moment, try a preset, or add a personal Google AI Studio key in API settings.",
+        "Free API limits were reached right now. Wait a few seconds, pick a sample project, or add your own key in API settings.",
     };
   }
 
@@ -183,7 +216,7 @@ export function formatHumanGeminiError(
     return {
       status: 503,
       message:
-        "All free Gemini models are temporarily busy. Please try again in a few seconds, or load one of the built-in presets.",
+        "AI servers are briefly busy. Please try again in a few seconds, or load a sample project below.",
     };
   }
 
@@ -191,7 +224,7 @@ export function formatHumanGeminiError(
     return {
       status: 503,
       message:
-        "The configured Gemini model is unavailable for this API key. Check GEMINI_ARCHITECT_MODEL or retry shortly.",
+        "The configured Gemini model is not available for this key. Please retry shortly.",
     };
   }
 
@@ -202,14 +235,14 @@ export function formatHumanGeminiError(
       trimmed.startsWith("[") ||
       trimmed.includes('"error":') ||
       trimmed.includes('"status":');
-    if (!looksLikeJson && trimmed.length > 0 && trimmed.length <= 220) {
+    if (!looksLikeJson && trimmed.length > 0 && trimmed.length <= 200) {
       return { status: 500, message: trimmed };
     }
   }
 
   return {
     status: 503,
-    message: `Could not complete the ${contextLabel} due to a temporary model outage. Please retry in a few seconds.`,
+    message: `Could not finish the ${contextLabel} right now. Please try again in a few seconds.`,
   };
 }
 
@@ -264,9 +297,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 
 /**
  * Fast, resilient multi-model auto-fallback + multi-key rotation.
+ * - Strict 12-second Promise.race timeout per model attempt
  * - Disables slow thinking tokens (`thinkingBudget: 0`) on 2.5 models for 3–6s JSON latency
- * - Enforces a strict per-attempt timeout (default 18s) so no model can stall for 2 minutes
- * - Immediately fails over on 429, 500, 502, 503, 504, 404, UNAVAILABLE, high demand, overloaded, or timeout
+ * - Immediately fails over on 429, 500, 502, 503, 504, 404, high demand, overloaded, or timeout
  */
 export async function generateStructuredJson(
   opts: GeminiJsonCallOptions
@@ -274,7 +307,7 @@ export async function generateStructuredJson(
   const modelsToTry = Array.from(
     new Set(opts.models.map((m) => m.trim()).filter(Boolean))
   );
-  const timeoutMs = opts.perAttemptTimeoutMs ?? 18_000;
+  const timeoutMs = opts.perAttemptTimeoutMs ?? 12_000;
 
   let lastError: unknown = null;
 
@@ -293,7 +326,7 @@ export async function generateStructuredJson(
           responseMimeType: "application/json",
           responseSchema: opts.responseSchema,
           temperature: opts.temperature ?? 0.2,
-          maxOutputTokens: opts.maxOutputTokens ?? 4096,
+          maxOutputTokens: opts.maxOutputTokens ?? 3072,
         };
         if (disableThinking && model.includes("2.5")) {
           config.thinkingConfig = { thinkingBudget: 0 };
@@ -329,19 +362,16 @@ export async function generateStructuredJson(
       } catch (err) {
         lastError = err;
 
-        // Immediately jump to next fallback model on 500/502/503/504/high demand/timeout/404
         if (isHighDemandOrUnavailableError(err) || isModelNotFoundError(err)) {
           shouldTryNextModel = true;
           break;
         }
 
-        // Rotate API keys on 429/quota, then try next fallback model
         if (isQuotaOrRateLimitError(err)) {
           shouldTryNextModel = true;
           continue;
         }
 
-        // Try backup key if available
         if (kIdx < opts.keys.length - 1) {
           continue;
         }

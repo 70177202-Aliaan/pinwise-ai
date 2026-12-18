@@ -5,7 +5,7 @@ export default function StudioPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#060709] text-[13px] text-[#8E95A2]">
+        <div className="flex min-h-screen items-center justify-center bg-[#050608] text-[13px] text-[#8D95A5]">
           Loading PinWise Studio...
         </div>
       }

@@ -9,14 +9,14 @@ export type ArchitectMcuChoice = "Auto" | TargetMcu;
 export type BudgetTier = "Student Low-Cost" | "Standard Lab" | "Pro";
 
 export type PartCategory =
-  | "MCUs"
+  | "Boards"
   | "Sensors"
-  | "Motors/Drivers"
-  | "Displays/Comms"
-  | "Power/Passives";
+  | "Motors"
+  | "Displays"
+  | "Power";
 
 export type ComponentModelId =
-  // MCUs (6)
+  // Boards (6)
   | "esp32"
   | "stm32"
   | "arduino"
@@ -25,28 +25,28 @@ export type ComponentModelId =
   | "arduino_nano"
   // Sensors (8)
   | "hcsr04"
+  | "rfid_rc522"
   | "soil_dht"
   | "dht22"
-  | "bmp280"
-  | "mpu6050"
+  | "mq2_gas"
   | "pir_sr501"
   | "ir_obstacle"
-  | "ldr_module"
-  // Motors/Drivers (6)
+  | "bmp280"
+  // Motors & Actuators (6)
   | "l298n"
   | "servo"
   | "mg996r"
   | "relay"
   | "tt_motor"
   | "a4988"
-  // Displays/Comms (6)
+  // Displays & Alerts (6)
   | "oled"
   | "lcd1602"
   | "neopixel"
   | "hc05"
   | "nrf24"
   | "buzzer"
-  // Power/Passives (6)
+  // Power & Wiring (6)
   | "breadboard"
   | "lipo"
   | "buck_5v"
@@ -54,9 +54,9 @@ export type ComponentModelId =
   | "potentiometer"
   | "resistor_div";
 
-export type StudioTab = "architect" | "bench3d" | "live" | "signoff";
+export type StudioTab = "build" | "bench3d" | "live" | "report";
 
-export type ArchitectSubTab = "audit" | "circuit" | "pinout" | "bom" | "firmware";
+export type BuildOutputTab = "wiring" | "safety" | "parts" | "code";
 
 export type Bench3DMode = "orbit" | "guided" | "wire";
 
@@ -141,6 +141,7 @@ export interface ArchitectBlueprint {
   summary: string;
   base_risk_score: number;
   component_models: ComponentModelId[];
+  components_3d?: ComponentModelId[];
   hazards: SafetyHazard[];
   pinout_matrix: PinoutRow[];
   wiring_svg_connections: WiringSvgConnection[];
@@ -190,6 +191,7 @@ export interface LibraryPartSpec {
   logicLevel: string;
   typicalCurrentMa: number;
   keyPins: string[];
+  plainSummary: string;
   dontFryRule: string;
   pins: ComponentPinDef[];
 }
@@ -243,6 +245,7 @@ export interface DemoPreset {
   shortTag: string;
   mcu: TargetMcu;
   description: string;
+  featured?: boolean;
   sampleBlueprint: ArchitectBlueprint;
 }
 
@@ -254,7 +257,6 @@ export interface ApiStatus {
   fallbackModel: string;
 }
 
-/* Minimal ambient types for Chrome Web Serial API and Web Speech API */
 export interface SerialPortLike {
   open(options: { baudRate: number }): Promise<void>;
   close(): Promise<void>;

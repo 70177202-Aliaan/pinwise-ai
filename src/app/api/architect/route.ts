@@ -5,6 +5,7 @@ import {
   ArchitectResponseSchema,
 } from "@/lib/schemas";
 import {
+  buildFastModelChain,
   collectApiKeys,
   formatHumanGeminiError,
   GeminiFallbackError,
@@ -29,13 +30,13 @@ const COMPONENT_ENUM = [
   "esp8266",
   "arduino_nano",
   "hcsr04",
+  "rfid_rc522",
   "soil_dht",
   "dht22",
-  "bmp280",
-  "mpu6050",
+  "mq2_gas",
   "pir_sr501",
   "ir_obstacle",
-  "ldr_module",
+  "bmp280",
   "l298n",
   "servo",
   "mg996r",
@@ -69,6 +70,10 @@ const ARCHITECT_GEMINI_SCHEMA: Schema = {
     summary: { type: Type.STRING },
     base_risk_score: { type: Type.NUMBER },
     component_models: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING, enum: COMPONENT_ENUM },
+    },
+    components_3d: {
       type: Type.ARRAY,
       items: { type: Type.STRING, enum: COMPONENT_ENUM },
     },
@@ -249,6 +254,7 @@ const ARCHITECT_GEMINI_SCHEMA: Schema = {
     "summary",
     "base_risk_score",
     "component_models",
+    "components_3d",
     "hazards",
     "pinout_matrix",
     "wiring_svg_connections",
@@ -262,20 +268,20 @@ const ARCHITECT_GEMINI_SCHEMA: Schema = {
   ],
 };
 
-const SYSTEM_INSTRUCTION = `You are PinWise, a senior embedded-systems and robotics lab architect.
-Analyze the user's plain-English hardware project description, target MCU (or "Auto" where you pick the best board for their budget and requirements), and budget tier.
+const SYSTEM_INSTRUCTION = `You are PinWise, a friendly hardware engineer who explains electronics in clear, simple, everyday English.
 
 GUARDRAIL:
-- If the request is NOT a genuine electronics, robotics, circuit, PCB, sensor, actuator, or embedded build, set "is_valid_hardware_request": false, explain concisely in "rejection_reason", and return empty arrays / safe minimal strings. Do NOT hallucinate a circuit.
+- If the request is NOT a real electronics, sensor, robotics, or microcontroller project, set "is_valid_hardware_request": false, explain politely in "rejection_reason", and return empty arrays.
 
-ENGINEERING RIGOR (when valid):
-1. Choose "recommended_mcu" (honoring the user's choice unless "Auto", where you pick the best board for beginners/cost).
-2. Populate "component_models" with 3–5 matching modular 3D IDs from ["esp32","stm32","arduino","rpi","breadboard","hcsr04","l298n","servo","oled","relay","soil_dht","lipo"] (always including the MCU model + breadboard + relevant peripherals).
-3. Catch real magic-smoke traps: 5V-into-3.3V logic mismatches, missing common grounds, ESP32 boot-strap traps (GPIO0/2/12/15), servo/pump overcurrent on MCU 5V, missing flyback diodes, and I2C pull-ups.
-4. Provide realistic BOM entries with "estimated_cost_pkr" (~280 PKR/USD), "estimated_cost_usd", and per-part "current_ma" (include overlooked resistors, caps, diodes, buck converters, jumpers).
-5. Compute realistic "power_budget" ("usb_safe": true only if total_ma_peak <= 480).
-6. Produce clean "wiring_svg_connections" ordered by stepOrder (1..N) and a valid Mermaid flowchart starting with "flowchart LR" (quote labels like A["Label"], no markdown code fences).
-7. Generate minimal compilable "starter_code" + "firmware_filename", 4–6 ordered "bringup_checklist" steps starting with POWER_OFF, and EXACTLY 3 circuit-specific multiple-choice "viva_questions" (4 options each, 0-based correctIndex, clear explanation).`;
+KEEP IT COMPACT, FAST & PLAIN ENGLISH:
+1. Pick "recommended_mcu" (honor user's choice unless "Auto", where you pick the best board).
+2. Populate BOTH "component_models" AND "components_3d" with the exact matching 3–6 IDs from the enum (e.g., use "rfid_rc522" for RFID, "mq2_gas" for gas/smoke, "hcsr04" for ultrasonic, "soil_dht" for soil, "relay" for relay/pump, "servo" for servo, "oled" for OLED, "buzzer" for buzzer, plus the MCU and "breadboard").
+3. Return 2–4 real safety checks in "hazards". Keep EVERY title to 4–7 simple words and EVERY "fix" to <= 14 plain words (no jargon). Catch real mistakes: 5V into 3.3V pins, missing shared ground, motor/pump diodes, USB power limits.
+4. Keep "summary" to 1 plain sentence.
+5. Provide 5–8 clean "pinout_matrix" rows and matching "wiring_svg_connections" ordered 1..N.
+6. Provide a short valid Mermaid flowchart starting with "flowchart LR" (quote labels like A["Label"], no markdown fences).
+7. Keep "starter_code" clean, working, and compact (under 40 lines).
+8. Provide 3–4 short "bringup_checklist" steps starting with POWER_OFF and EXACTLY 3 plain-English multiple-choice "viva_questions" (4 options each, 0-based correctIndex).`;
 
 export async function POST(request: Request) {
   try {
@@ -284,7 +290,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "No Gemini API key configured. Use any of the 5 instant zero-API presets, add GEMINI_API_KEY to .env.local, or save your own free key in API Settings (top-bar gear).",
+            "No Gemini API key configured yet. Try any sample project below, or add your own free key via the API button.",
           code: "API_KEY_MISSING",
         },
         { status: 503 }
@@ -296,7 +302,7 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return NextResponse.json(
         {
-          error: parsed.error.issues[0]?.message || "Invalid request payload.",
+          error: parsed.error.issues[0]?.message || "Please enter a short hardware idea.",
           code: "VALIDATION_ERROR",
         },
         { status: 400 }
@@ -307,23 +313,16 @@ export async function POST(request: Request) {
     if (attachment && !ALLOWED_ATTACHMENT_MIMES.has(attachment.mimeType)) {
       return NextResponse.json(
         {
-          error: "Unsupported attachment format. Upload PNG, JPEG, WEBP, or PDF.",
+          error: "Please upload a PNG, JPEG, WEBP, or PDF file.",
           code: "INVALID_ATTACHMENT",
         },
         { status: 400 }
       );
     }
 
-    const models = Array.from(
-      new Set(
-        [
-          process.env.GEMINI_ARCHITECT_MODEL || "gemini-2.5-flash",
-          process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite",
-          "gemini-2.5-flash",
-          "gemini-2.5-flash-lite",
-          "gemini-2.0-flash",
-        ].filter(Boolean)
-      )
+    const models = buildFastModelChain(
+      process.env.GEMINI_ARCHITECT_MODEL,
+      process.env.GEMINI_FALLBACK_MODEL
     );
 
     const parts: Array<
@@ -331,10 +330,10 @@ export async function POST(request: Request) {
       | { inlineData: { mimeType: string; data: string } }
     > = [
       {
-        text: `Target MCU Preference: ${
-          targetMcu === "Auto" ? "Auto-Pick Best Board (Beginner Mode)" : targetMcu
-        }\nBudget Tier: ${budgetTier}\n\nProject Description:\n${description}${
-          attachment?.fileName ? `\n\nAttached datasheet/photo: ${attachment.fileName}` : ""
+        text: `Board choice: ${
+          targetMcu === "Auto" ? "Auto-pick best board" : targetMcu
+        }\nProject idea:\n${description}${
+          attachment?.fileName ? `\n\nAttached file: ${attachment.fileName}` : ""
         }`,
       },
     ];
@@ -357,9 +356,9 @@ export async function POST(request: Request) {
       responseSchema: ARCHITECT_GEMINI_SCHEMA,
       parts,
       temperature: 0.2,
-      maxOutputTokens: 4096,
-      perAttemptTimeoutMs: 18_000,
-      contextLabel: "Pre-Build Architect audit",
+      maxOutputTokens: 3584,
+      perAttemptTimeoutMs: 12_000,
+      contextLabel: "blueprint build",
     });
 
     let jsonPayload: unknown;
@@ -367,7 +366,7 @@ export async function POST(request: Request) {
       jsonPayload = JSON.parse(text);
     } catch {
       return NextResponse.json(
-        { error: "Gemini returned malformed JSON. Please retry the audit." },
+        { error: "The model returned incomplete output. Please click Build once more." },
         { status: 502 }
       );
     }
@@ -376,7 +375,7 @@ export async function POST(request: Request) {
     if (!validated.success) {
       return NextResponse.json(
         {
-          error: "Audit output failed schema verification. Please try again.",
+          error: "Could not verify the blueprint format. Please try again.",
           details: validated.error.issues[0]?.message,
         },
         { status: 502 }
@@ -384,10 +383,17 @@ export async function POST(request: Request) {
     }
 
     const d = validated.data;
+    const mergedModels =
+      d.components_3d && d.components_3d.length > 0
+        ? d.components_3d
+        : d.component_models;
+
     const normalized = {
       ...d,
       target_mcu: d.recommended_mcu,
       budget_tier: budgetTier,
+      component_models: mergedModels,
+      components_3d: mergedModels,
       starter_firmware: d.starter_firmware ?? {
         language: d.firmware_filename.endsWith(".c") ? "c" : "cpp",
         framework: d.recommended_mcu === "STM32" ? "STM32Cube HAL" : "Arduino C++",
@@ -409,10 +415,7 @@ export async function POST(request: Request) {
         { status: err.httpStatus }
       );
     }
-    const { message, status } = formatHumanGeminiError(
-      err,
-      "Pre-Build Architect audit"
-    );
+    const { message, status } = formatHumanGeminiError(err, "blueprint build");
     return NextResponse.json({ error: message }, { status });
   }
 }

@@ -14,24 +14,36 @@ const MCU_SET = new Set<ComponentModelId>([
   "arduino_nano",
 ]);
 
-function wireHex(colorName: string): string {
+function wireHex(colorName: string, signalType?: string): string {
   const c = colorName.toLowerCase();
-  if (c.includes("red") || c.includes("coral")) return "#E5534B";
-  if (c.includes("black") || c.includes("brown")) return "#525866";
-  if (c.includes("orange") || c.includes("yellow")) return "#E2A15F";
-  if (c.includes("green")) return "#34D399";
-  if (c.includes("blue") || c.includes("cyan")) return "#C8CFD8";
-  return "#8E95A2";
+  if (signalType === "GND" || c.includes("black") || c.includes("brown"))
+    return "#525A6B";
+  if (c.includes("rose") || c.includes("red") || c.includes("coral"))
+    return "#FDA4AF";
+  if (c.includes("silver") || c.includes("blue") || c.includes("cyan"))
+    return "#C4D5F2";
+  if (c.includes("white")) return "#F4F6FA";
+  if (c.includes("green")) return "#A7F3D0";
+  return "#8D95A5";
 }
 
 interface CircuitMapSvgProps {
   blueprint: ArchitectBlueprint;
   svgRef?: React.RefObject<SVGSVGElement | null>;
+  highlightedIdx?: number | null;
+  onHoverIdx?: (idx: number | null) => void;
 }
 
-export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
+export function CircuitMapSvg({
+  blueprint,
+  svgRef,
+  highlightedIdx = null,
+  onHoverIdx,
+}: CircuitMapSvgProps) {
   const [zoom, setZoom] = useState(1);
-  const [hoveredWireId, setHoveredWireId] = useState<string | null>(null);
+  const [localHoverIdx, setLocalHoverIdx] = useState<number | null>(null);
+
+  const activeIdx = highlightedIdx !== null ? highlightedIdx : localHoverIdx;
 
   const mcuId =
     blueprint.component_models.find((id) => MCU_SET.has(id)) ?? "esp32";
@@ -93,13 +105,16 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
   };
 
   const connections = blueprint.wiring_svg_connections;
-  const hoveredConn = connections.find((c) => c.id === hoveredWireId) ?? null;
+  const activeConn =
+    activeIdx !== null && connections.length > 0
+      ? connections[activeIdx % connections.length] ?? null
+      : null;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[12.5px] text-[#8E95A2]">
-          Hover any routed wire to inspect voltage level, step order, and safety guidance.
+        <p className="text-[12.5px] text-[#8D95A5]">
+          Hover any wire to highlight it here and in the 3D view above.
         </p>
 
         <div className="flex items-center gap-1">
@@ -109,11 +124,11 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
               setZoom((z) => Math.max(0.8, Number((z - 0.15).toFixed(2))))
             }
             className="btn-icon h-7 w-7"
-            aria-label="Zoom out circuit map"
+            aria-label="Zoom out diagram"
           >
             <ZoomOut className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
-          <span className="w-11 text-center font-mono text-[11px] text-[#8E95A2] tabular">
+          <span className="w-11 text-center font-mono text-[11px] text-[#8D95A5] tabular">
             {Math.round(zoom * 100)}%
           </span>
           <button
@@ -122,7 +137,7 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
               setZoom((z) => Math.min(1.6, Number((z + 0.15).toFixed(2))))
             }
             className="btn-icon h-7 w-7"
-            aria-label="Zoom in circuit map"
+            aria-label="Zoom in diagram"
           >
             <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
@@ -130,18 +145,18 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
             type="button"
             onClick={() => setZoom(1)}
             className="btn-icon h-7 w-7"
-            aria-label="Fit circuit map"
+            aria-label="Reset diagram zoom"
           >
             <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
         </div>
       </div>
 
-      <div className="relative overflow-auto rounded-xl border border-white/[0.07] bg-[#060709] p-3">
+      <div className="relative overflow-auto rounded-xl border border-white/[0.07] bg-[#050608] p-3">
         <div
           style={{
             width: `${Math.round(zoom * 100)}%`,
-            minWidth: 680,
+            minWidth: 640,
             transition: "width 160ms ease",
           }}
         >
@@ -161,54 +176,54 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
               >
                 <path
                   d="M20 0H0V20"
-                  stroke="#FFFFFF"
+                  stroke="#C4D5F2"
                   strokeOpacity="0.03"
                   strokeWidth="0.8"
                 />
               </pattern>
             </defs>
-            <rect width="920" height="500" fill="#060709" />
+            <rect width="920" height="500" fill="#050608" />
             <rect width="920" height="500" fill="url(#cm-grid)" />
 
             <text
               x="32"
               y="34"
-              fill="#F5F6F8"
+              fill="#F4F6FA"
               fontSize="11.5"
               fontFamily="monospace"
               fontWeight="600"
             >
-              PINWISE SCHEMATIC · {blueprint.project_title.toUpperCase()} ({blueprint.recommended_mcu})
+              PINWISE WIRING MAP · {blueprint.project_title.toUpperCase()} ({blueprint.recommended_mcu})
             </text>
             <text
               x="888"
               y="34"
               textAnchor="end"
-              fill="#8E95A2"
+              fill="#8D95A5"
               fontSize="10"
               fontFamily="monospace"
             >
               IDLE {blueprint.power_budget.total_ma_idle} mA · PEAK {blueprint.power_budget.total_ma_peak} mA
             </text>
 
-            {/* Left: MCU Block */}
+            {/* Left: Main Board Block */}
             <rect
               x="32"
               y="58"
               width="214"
               height="376"
               rx="8"
-              fill="#0C0E12"
-              stroke="#E2A15F"
-              strokeOpacity="0.5"
+              fill="#0B0D12"
+              stroke="#C4D5F2"
+              strokeOpacity="0.45"
               strokeWidth="1.2"
             />
-            <rect x="46" y="72" width="186" height="28" rx="5" fill="#12151B" />
+            <rect x="46" y="72" width="186" height="28" rx="5" fill="#11141C" />
             <text
               x="139"
               y="90"
               textAnchor="middle"
-              fill="#F5F6F8"
+              fill="#F4F6FA"
               fontSize="11"
               fontFamily="monospace"
               fontWeight="700"
@@ -224,7 +239,7 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
                     x="228"
                     y={y + 4}
                     textAnchor="end"
-                    fill="#F5F6F8"
+                    fill="#F4F6FA"
                     fontSize="10"
                     fontFamily="monospace"
                   >
@@ -233,7 +248,7 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
                   <text
                     x="52"
                     y={y + 4}
-                    fill="#8E95A2"
+                    fill="#8D95A5"
                     fontSize="9"
                     fontFamily="monospace"
                   >
@@ -243,42 +258,42 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
                     cx="246"
                     cy={y}
                     r="4"
-                    fill="#E2A15F"
-                    stroke="#060709"
+                    fill="#C4D5F2"
+                    stroke="#050608"
                     strokeWidth="1.4"
                   />
                 </g>
               );
             })}
 
-            {/* Center: Half Breadboard */}
+            {/* Center: Breadboard */}
             <rect
               x="344"
               y="72"
               width="230"
               height="352"
               rx="8"
-              fill="#0C0E12"
+              fill="#0B0D12"
               stroke="#FFFFFF"
-              strokeOpacity="0.12"
+              strokeOpacity="0.11"
               strokeWidth="1.1"
             />
             <text
               x="459"
               y="94"
               textAnchor="middle"
-              fill="#8E95A2"
+              fill="#8D95A5"
               fontSize="10"
               fontFamily="monospace"
             >
-              400-PT BREADBOARD BUS
+              BREADBOARD RAILS
             </text>
             <line
               x1="368"
               y1="108"
               x2="368"
               y2="404"
-              stroke="#E5534B"
+              stroke="#FDA4AF"
               strokeWidth="2.0"
               strokeOpacity="0.85"
             />
@@ -287,7 +302,7 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
               y1="108"
               x2="386"
               y2="404"
-              stroke="#8E95A2"
+              stroke="#8D95A5"
               strokeWidth="2.0"
               strokeOpacity="0.7"
             />
@@ -295,7 +310,7 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
               x="368"
               y="418"
               textAnchor="middle"
-              fill="#E5534B"
+              fill="#FDA4AF"
               fontSize="9.5"
               fontFamily="monospace"
             >
@@ -305,7 +320,7 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
               x="386"
               y="418"
               textAnchor="middle"
-              fill="#8E95A2"
+              fill="#8D95A5"
               fontSize="9.5"
               fontFamily="monospace"
             >
@@ -324,9 +339,9 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
                       width="6"
                       height="6"
                       rx="1"
-                      fill="#060709"
+                      fill="#050608"
                       stroke="#FFFFFF"
-                      strokeOpacity="0.13"
+                      strokeOpacity="0.12"
                     />
                   ))}
                 </g>
@@ -339,25 +354,25 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
               width="102"
               height="32"
               rx="4"
-              fill="#12151B"
-              stroke="#E2A15F"
-              strokeOpacity="0.5"
+              fill="#11141C"
+              stroke="#C4D5F2"
+              strokeOpacity="0.45"
               strokeDasharray="3 2"
             />
             <text
               x="463"
               y="245"
               textAnchor="middle"
-              fill="#E2A15F"
+              fill="#C4D5F2"
               fontSize="9.5"
               fontFamily="monospace"
             >
               1kΩ / 2kΩ DIV
             </text>
-            <circle cx="422" cy="242" r="3.8" fill="#34D399" />
-            <circle cx="500" cy="242" r="3.8" fill="#E5534B" />
-            <circle cx="368" cy="120" r="3.8" fill="#E5534B" />
-            <circle cx="386" cy="388" r="3.8" fill="#8E95A2" />
+            <circle cx="422" cy="242" r="3.8" fill="#A7F3D0" />
+            <circle cx="500" cy="242" r="3.8" fill="#FDA4AF" />
+            <circle cx="368" cy="120" r="3.8" fill="#FDA4AF" />
+            <circle cx="386" cy="388" r="3.8" fill="#8D95A5" />
 
             {/* Right: Peripheral Modules */}
             {periphSlots.map(({ compId, spec, topY, boxH }) => (
@@ -368,15 +383,15 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
                   width="220"
                   height={boxH}
                   rx="8"
-                  fill="#0C0E12"
+                  fill="#0B0D12"
                   stroke="#FFFFFF"
-                  strokeOpacity="0.12"
+                  strokeOpacity="0.11"
                   strokeWidth="1.1"
                 />
                 <text
                   x="684"
                   y={topY + 21}
-                  fill="#F5F6F8"
+                  fill="#F4F6FA"
                   fontSize="11"
                   fontFamily="monospace"
                   fontWeight="700"
@@ -387,7 +402,7 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
                   x="874"
                   y={topY + 21}
                   textAnchor="end"
-                  fill="#E2A15F"
+                  fill="#C4D5F2"
                   fontSize="9.5"
                   fontFamily="monospace"
                 >
@@ -407,14 +422,14 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
                         cx="668"
                         cy={py}
                         r="3.8"
-                        fill="#E2A15F"
-                        stroke="#060709"
+                        fill="#C4D5F2"
+                        stroke="#050608"
                         strokeWidth="1.2"
                       />
                       <text
                         x="682"
                         y={py + 3.5}
-                        fill="#8E95A2"
+                        fill="#8D95A5"
                         fontSize="9.5"
                         fontFamily="monospace"
                       >
@@ -433,27 +448,49 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
               const midX = (p1.x + p2.x) / 2;
               const bend = (idx % 2 === 0 ? -1 : 1) * (18 + (idx % 4) * 14);
               const d = `M ${p1.x} ${p1.y} C ${midX} ${p1.y + bend}, ${midX} ${p2.y - bend}, ${p2.x} ${p2.y}`;
-              const active = hoveredWireId === conn.id;
-              const stroke = wireHex(conn.wireColor);
+              const isHighlighted =
+                activeIdx !== null &&
+                idx === activeIdx % Math.max(1, connections.length);
+              const stroke = isHighlighted
+                ? "#C4D5F2"
+                : wireHex(conn.wireColor, conn.signalType);
 
               return (
                 <g
                   key={conn.id}
-                  onMouseEnter={() => setHoveredWireId(conn.id)}
-                  onMouseLeave={() => setHoveredWireId(null)}
+                  onMouseEnter={() => {
+                    setLocalHoverIdx(idx);
+                    onHoverIdx?.(idx);
+                  }}
+                  onMouseLeave={() => {
+                    setLocalHoverIdx(null);
+                    onHoverIdx?.(null);
+                  }}
                   className="cursor-pointer"
                 >
                   <path d={d} stroke="transparent" strokeWidth="14" fill="none" />
                   <path
                     d={d}
                     stroke={stroke}
-                    strokeWidth={active ? 3.6 : 2.0}
-                    strokeOpacity={hoveredWireId && !active ? 0.25 : 0.92}
+                    strokeWidth={isHighlighted ? 3.8 : 2.0}
+                    strokeOpacity={
+                      activeIdx !== null && !isHighlighted ? 0.22 : 0.92
+                    }
                     strokeLinecap="round"
                     fill="none"
                   />
-                  <circle cx={p1.x} cy={p1.y} r={active ? 4.6 : 2.9} fill={stroke} />
-                  <circle cx={p2.x} cy={p2.y} r={active ? 4.6 : 2.9} fill={stroke} />
+                  <circle
+                    cx={p1.x}
+                    cy={p1.y}
+                    r={isHighlighted ? 4.8 : 2.9}
+                    fill={stroke}
+                  />
+                  <circle
+                    cx={p2.x}
+                    cy={p2.y}
+                    r={isHighlighted ? 4.8 : 2.9}
+                    fill={stroke}
+                  />
                 </g>
               );
             })}
@@ -461,30 +498,30 @@ export function CircuitMapSvg({ blueprint, svgRef }: CircuitMapSvgProps) {
             <text
               x="32"
               y="476"
-              fill="#525866"
+              fill="#525A6B"
               fontSize="9.5"
               fontFamily="monospace"
             >
-              LEGEND: RED=5V/VBAT · COPPER=PWM/CTRL · TITANIUM=3.3V/I2C · SLATE=GND · GREEN=DIVIDED 3.3V
+              LEGEND: WHITE=5V/CTRL · SILVER=3.3V/SIGNAL · SLATE=GND · ROSE=HIGH POWER
             </text>
           </svg>
         </div>
 
-        {/* Hairline Hover Telemetry Strip */}
-        <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-2.5 text-[12px]">
-          {hoveredConn ? (
+        {/* Hairline Hover Readout */}
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.07] pt-2.5 text-[12px]">
+          {activeConn ? (
             <>
-              <span className="font-mono text-[#E2A15F]">
-                {String(hoveredConn.stepOrder).padStart(2, "0")} ·{" "}
-                {hoveredConn.fromComponent.toUpperCase()}.{hoveredConn.fromPin} →{" "}
-                {hoveredConn.toComponent.toUpperCase()}.{hoveredConn.toPin} (
-                {hoveredConn.voltage} {hoveredConn.signalType})
+              <span className="font-mono text-[#C4D5F2]">
+                Step {String(activeConn.stepOrder).padStart(2, "0")} ·{" "}
+                {activeConn.fromComponent.toUpperCase()}.{activeConn.fromPin} →{" "}
+                {activeConn.toComponent.toUpperCase()}.{activeConn.toPin} (
+                {activeConn.voltage})
               </span>
-              <span className="truncate text-[#F5F6F8]">{hoveredConn.note}</span>
+              <span className="truncate text-[#F4F6FA]">{activeConn.note}</span>
             </>
           ) : (
-            <span className="text-[#8E95A2]">
-              {connections.length} verified wire routes rendered
+            <span className="text-[#8D95A5]">
+              {connections.length} guided wire connections shown
             </span>
           )}
         </div>

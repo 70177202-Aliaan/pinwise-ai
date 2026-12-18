@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Camera,
   CameraOff,
+  Check,
   Eye,
   ImagePlus,
   Loader2,
@@ -16,7 +17,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { FAULT_PRESETS } from "@/lib/presets";
+import { FAULT_SIMULATOR_PRESETS } from "@/lib/presets";
 import { useWorkbench } from "@/lib/workbench-context";
 import type {
   BenchDiagnostic,
@@ -52,7 +53,7 @@ function classifyLine(line: string): "info" | "warn" | "error" | "system" {
   ) {
     return "warn";
   }
-  if (upper.startsWith("ETS ") || upper.includes("[PINWISE]")) return "system";
+  if (upper.startsWith("[READY]") || upper.includes("[SIM]")) return "system";
   return "info";
 }
 
@@ -93,7 +94,7 @@ export function LiveBenchCopilot() {
 
   const [question, setQuestion] = useState("");
   const [listening, setListening] = useState(false);
-  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [autoSpeak, setAutoSpeak] = useState(false);
   const [inspecting, setInspecting] = useState(false);
   const [assistError, setAssistError] = useState<string | null>(null);
 
@@ -118,7 +119,7 @@ export function LiveBenchCopilot() {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(text);
-    utter.rate = 1.04;
+    utter.rate = 1.02;
     utter.pitch = 1.0;
     window.speechSynthesis.speak(utter);
   };
@@ -126,9 +127,7 @@ export function LiveBenchCopilot() {
   const startCamera = async () => {
     setCameraError(null);
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError(
-        "Webcam unavailable in this browser. Upload a board photo instead."
-      );
+      setCameraError("Webcam is not available here. Upload a photo instead.");
       return;
     }
     try {
@@ -147,9 +146,7 @@ export function LiveBenchCopilot() {
       }
       setCameraActive(true);
     } catch {
-      setCameraError(
-        "Camera permission denied or no device found. Upload a photo instead."
-      );
+      setCameraError("Camera access was blocked. You can upload a photo instead.");
     }
   };
 
@@ -196,7 +193,7 @@ export function LiveBenchCopilot() {
     const nav = navigator as NavigatorWithSerial;
     if (!nav.serial) {
       setSerialError(
-        "Web Serial requires Chrome or Edge over HTTPS/localhost. You can also test using a Fault Simulator preset."
+        "USB Serial works in Chrome or Edge. You can still test with a sample problem below."
       );
       return;
     }
@@ -207,7 +204,7 @@ export function LiveBenchCopilot() {
       setSerialConnected(true);
       appendSerialLogs([
         {
-          text: `[PINWISE] Connected to USB Serial @ ${baudRate} baud`,
+          text: `[USB] Connected at ${baudRate} baud`,
           level: "system",
         },
       ]);
@@ -236,7 +233,7 @@ export function LiveBenchCopilot() {
       }
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Could not open serial port.";
+        err instanceof Error ? err.message : "Could not open USB serial port.";
       if (!msg.toLowerCase().includes("no port selected")) {
         setSerialError(msg);
       }
@@ -255,22 +252,22 @@ export function LiveBenchCopilot() {
     }
     setSerialConnected(false);
     appendSerialLogs([
-      { text: "[PINWISE] USB Serial port disconnected", level: "system" },
+      { text: "[USB] Serial port disconnected", level: "system" },
     ]);
   };
 
   const handleInjectFault = (faultId: string) => {
     setSelectedFault(faultId);
-    const preset = FAULT_PRESETS.find((f) => f.id === faultId);
+    const preset = FAULT_SIMULATOR_PRESETS.find((f) => f.id === faultId);
     if (!preset) return;
     appendSerialLogs([
-      { text: `[SIM] Injecting preset: ${preset.label}`, level: "system" },
+      { text: `[TEST] Simulated: ${preset.label}`, level: "system" },
       ...preset.lines,
     ]);
     recordFaultInjected(preset.label);
     if (!question.trim()) {
       setQuestion(
-        `Diagnose the latest UART logs (${preset.shortTag}) and advise whether it is safe to keep power on.`
+        `Why am I seeing "${preset.shortTag}" in my serial logs, and how do I fix it?`
       );
     }
   };
@@ -288,7 +285,7 @@ export function LiveBenchCopilot() {
     };
     const Rec = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!Rec) {
-      setAssistError("Voice input unavailable here. Type your question below.");
+      setAssistError("Voice input is unavailable here. Type your question instead.");
       return;
     }
     const rec = new Rec();
@@ -315,7 +312,7 @@ export function LiveBenchCopilot() {
   ) => {
     const activeQuestion = (promptOverride ?? question).trim();
     if (!activeQuestion) {
-      setAssistError("Ask a diagnostic question or click Inspect Board.");
+      setAssistError("Type a question or click Check My Board.");
       return;
     }
     setAssistError(null);
@@ -333,7 +330,7 @@ export function LiveBenchCopilot() {
     }
 
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 50_000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 45_000);
 
     try {
       const headers: Record<string, string> = {
@@ -358,7 +355,7 @@ export function LiveBenchCopilot() {
             summary: blueprint.summary,
             unresolvedHazards: blueprint.hazards
               .filter((h) => !resolvedHazardIds.includes(h.id))
-              .map((h) => `[${h.severity.toUpperCase()}] ${h.title}`),
+              .map((h) => `${h.title} — ${h.fix}`),
             checklist: blueprint.bringup_checklist.map((s) => ({
               id: s.id,
               title: s.title,
@@ -368,16 +365,23 @@ export function LiveBenchCopilot() {
         }),
       });
 
-      const data = (await res.json()) as {
+      const rawText = await res.text();
+      let data: {
         diagnostic?: Omit<
           BenchDiagnostic,
           "id" | "createdAt" | "question" | "hadImage"
         >;
         error?: string;
-      };
+      } = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        setAssistError("Server returned an unexpected reply. Please try again.");
+        return;
+      }
 
       if (!res.ok || !data.diagnostic) {
-        setAssistError(data.error || "Live Bench inspection failed.");
+        setAssistError(data.error || "Could not finish checking your board.");
         return;
       }
 
@@ -395,13 +399,9 @@ export function LiveBenchCopilot() {
       if (!promptOverride) setQuestion("");
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
-        setAssistError(
-          "Diagnostic request timed out. Please retry in a few seconds."
-        );
+        setAssistError("That took too long. Please click Check again.");
       } else {
-        setAssistError(
-          "Unable to reach the Live Bench service. Check your connection and retry."
-        );
+        setAssistError("Could not reach the help service. Check your connection.");
       }
     } finally {
       window.clearTimeout(timeoutId);
@@ -410,21 +410,20 @@ export function LiveBenchCopilot() {
   };
 
   return (
-    <div className="grid min-h-[calc(100vh-48px)] grid-cols-1 xl:grid-cols-2">
-      {/* LEFT COLUMN: Optical Viewfinder + Authentic Web Serial Terminal */}
-      <div className="flex flex-col border-b border-white/[0.07] xl:border-b-0 xl:border-r">
-        {/* Optical Camera Viewfinder */}
+    <div className="grid min-h-[calc(100vh-56px)] grid-cols-1 xl:grid-cols-2">
+      {/* LEFT COLUMN: Camera Check + USB Serial Monitor */}
+      <div className="flex flex-col border-b border-white/[0.07] xl:border-r xl:border-b-0">
+        {/* Camera / Photo Viewfinder */}
         <div className="border-b border-white/[0.07] p-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{
-                  backgroundColor: cameraActive ? "#34D399" : "#525866",
-                }}
+                className={`h-1.5 w-1.5 rounded-full ${
+                  cameraActive ? "bg-emerald-300/90" : "bg-[#525A6B]"
+                }`}
               />
-              <h2 className="text-[14px] font-medium text-[#F5F6F8]">
-                Optical Inspection
+              <h2 className="text-[14.5px] font-medium text-[#F4F6FA]">
+                Board Camera
               </h2>
             </div>
 
@@ -441,7 +440,7 @@ export function LiveBenchCopilot() {
                 onClick={() => photoInputRef.current?.click()}
                 className="btn-ghost h-8 px-2.5 text-[12px]"
               >
-                <ImagePlus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <ImagePlus className="h-3.5 w-3.5" strokeWidth={1.6} />
                 Upload Photo
               </button>
               {cameraActive ? (
@@ -450,7 +449,7 @@ export function LiveBenchCopilot() {
                   onClick={stopCamera}
                   className="btn-secondary h-8 px-2.5 text-[12px]"
                 >
-                  <CameraOff className="h-3.5 w-3.5 text-[#E5534B]" strokeWidth={1.5} />
+                  <CameraOff className="h-3.5 w-3.5 text-rose-300" strokeWidth={1.6} />
                   Stop Camera
                 </button>
               ) : (
@@ -459,14 +458,14 @@ export function LiveBenchCopilot() {
                   onClick={startCamera}
                   className="btn-secondary h-8 px-2.5 text-[12px]"
                 >
-                  <Camera className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <Camera className="h-3.5 w-3.5" strokeWidth={1.6} />
                   Start Camera
                 </button>
               )}
             </div>
           </div>
 
-          <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-[#0A0C10]">
+          <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-[#080A0F]">
             <video
               ref={videoRef}
               playsInline
@@ -477,31 +476,30 @@ export function LiveBenchCopilot() {
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={capturedImage}
-                alt="Captured breadboard snapshot"
+                alt="Board snapshot"
                 className="h-full w-full object-contain"
               />
             )}
             {!cameraActive && !capturedImage && (
               <div className="px-6 text-center">
                 <Camera
-                  className="mx-auto mb-2.5 h-7 w-7 text-[#525866]"
+                  className="mx-auto mb-2.5 h-7 w-7 text-[#525A6B]"
                   strokeWidth={1.4}
                 />
-                <p className="text-[13px] font-medium text-[#F5F6F8]">
-                  Single-frame optical capture
+                <p className="text-[13.5px] font-medium text-[#F4F6FA]">
+                  Show us your breadboard
                 </p>
-                <p className="mt-1 text-[12px] text-[#8E95A2]">
-                  Start camera or upload a board photo. One compressed frame is
-                  sent only when you click Inspect Board.
+                <p className="mt-1 text-[12.5px] text-[#8D95A5]">
+                  Start your webcam or upload one photo. We only send a single
+                  snapshot when you click Check My Board.
                 </p>
               </div>
             )}
 
-            {/* Minimal titanium corner viewfinder ticks */}
-            <span className="pointer-events-none absolute left-3 top-3 h-3.5 w-3.5 border-l border-t border-white/25" />
-            <span className="pointer-events-none absolute right-3 top-3 h-3.5 w-3.5 border-r border-t border-white/25" />
+            <span className="pointer-events-none absolute top-3 left-3 h-3.5 w-3.5 border-t border-l border-white/25" />
+            <span className="pointer-events-none absolute top-3 right-3 h-3.5 w-3.5 border-t border-r border-white/25" />
             <span className="pointer-events-none absolute bottom-3 left-3 h-3.5 w-3.5 border-b border-l border-white/25" />
-            <span className="pointer-events-none absolute bottom-3 right-3 h-3.5 w-3.5 border-b border-r border-white/25" />
+            <span className="pointer-events-none absolute right-3 bottom-3 h-3.5 w-3.5 border-r border-b border-white/25" />
           </div>
 
           <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
@@ -510,14 +508,14 @@ export function LiveBenchCopilot() {
                 <button
                   type="button"
                   onClick={() => setCapturedImage(null)}
-                  className="cursor-pointer text-[12px] text-[#8E95A2] hover:text-[#F5F6F8]"
+                  className="cursor-pointer text-[12px] text-[#8D95A5] hover:text-[#F4F6FA]"
                 >
-                  Clear snapshot
+                  Clear photo
                 </button>
               )}
               {cameraError && (
-                <span className="inline-flex items-center gap-1.5 text-[12px] text-[#8E95A2]">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#E2A15F]" />
+                <span className="inline-flex items-center gap-1.5 text-[12px] text-[#8D95A5]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-white/70" />
                   {cameraError}
                 </span>
               )}
@@ -529,7 +527,7 @@ export function LiveBenchCopilot() {
               onClick={() =>
                 runBenchAssist(
                   question.trim() ||
-                    "Inspect my single board snapshot and recent UART logs for hazards, misplaced pins, or power faults.",
+                    "Check my board photo and serial logs for wrong wires or power issues.",
                   true
                 )
               }
@@ -540,23 +538,22 @@ export function LiveBenchCopilot() {
               ) : (
                 <Eye className="h-3.5 w-3.5" strokeWidth={1.6} />
               )}
-              Inspect Board
+              Check My Board
             </button>
           </div>
         </div>
 
-        {/* Authentic Dark Web Serial Terminal + Fault Simulator */}
+        {/* USB Serial Monitor + Sample Fault Simulator */}
         <div className="flex flex-1 flex-col p-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{
-                  backgroundColor: serialConnected ? "#34D399" : "#525866",
-                }}
+                className={`h-1.5 w-1.5 rounded-full ${
+                  serialConnected ? "bg-emerald-300/90" : "bg-[#525A6B]"
+                }`}
               />
-              <h2 className="text-[14px] font-medium text-[#F5F6F8]">
-                Web Serial UART
+              <h2 className="text-[14.5px] font-medium text-[#F4F6FA]">
+                USB Serial Monitor
               </h2>
             </div>
 
@@ -570,10 +567,10 @@ export function LiveBenchCopilot() {
                 }
                 className="input-field h-8 px-2 font-mono text-[11.5px]"
               >
-                <option value={9600} className="bg-[#0C0E12]">
+                <option value={9600} className="bg-[#0B0D12]">
                   9600
                 </option>
-                <option value={115200} className="bg-[#0C0E12]">
+                <option value={115200} className="bg-[#0B0D12]">
                   115200
                 </option>
               </select>
@@ -584,7 +581,7 @@ export function LiveBenchCopilot() {
                   onClick={disconnectSerial}
                   className="btn-secondary h-8 px-2.5 text-[12px]"
                 >
-                  <PlugZap className="h-3.5 w-3.5 text-[#E5534B]" strokeWidth={1.5} />
+                  <PlugZap className="h-3.5 w-3.5 text-rose-300" strokeWidth={1.6} />
                   Disconnect
                 </button>
               ) : (
@@ -593,7 +590,7 @@ export function LiveBenchCopilot() {
                   onClick={connectSerial}
                   className="btn-secondary h-8 px-2.5 text-[12px]"
                 >
-                  <Plug className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <Plug className="h-3.5 w-3.5" strokeWidth={1.6} />
                   Connect USB
                 </button>
               )}
@@ -604,7 +601,7 @@ export function LiveBenchCopilot() {
                 className="btn-icon h-8 w-8"
                 aria-label="Clear serial logs"
               >
-                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.6} />
               </button>
             </div>
           </div>
@@ -612,9 +609,9 @@ export function LiveBenchCopilot() {
           <div className="mb-3 flex flex-wrap items-center gap-2.5">
             <label
               htmlFor="fault-sim-select"
-              className="shrink-0 text-[12px] font-medium text-[#8E95A2]"
+              className="shrink-0 text-[12px] font-medium text-[#8D95A5]"
             >
-              Demo Fault Simulator
+              Test a Problem
             </label>
             <select
               id="fault-sim-select"
@@ -622,38 +619,38 @@ export function LiveBenchCopilot() {
               onChange={(e) => handleInjectFault(e.target.value)}
               className="input-field h-8 min-w-[200px] flex-1 px-2.5 text-[12px]"
             >
-              <option value="" className="bg-[#0C0E12]">
-                Select a realistic UART fault preset...
+              <option value="" className="bg-[#0B0D12]">
+                Simulate a common board error...
               </option>
-              {FAULT_PRESETS.map((f) => (
-                <option key={f.id} value={f.id} className="bg-[#0C0E12]">
+              {FAULT_SIMULATOR_PRESETS.map((f) => (
+                <option key={f.id} value={f.id} className="bg-[#0B0D12]">
                   {f.label}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="h-60 space-y-1 overflow-y-auto rounded-xl border border-white/[0.07] bg-[#0A0C10] p-3.5 font-mono text-[11.5px] leading-relaxed">
+          <div className="h-56 space-y-1 overflow-y-auto rounded-xl border border-white/[0.07] bg-[#080A0F] p-3.5 font-mono text-[11.5px] leading-relaxed">
             {serialLogs.length === 0 ? (
-              <p className="text-[#525866]">
-                [READY] Listening at {baudRate} baud. Connect USB in Chrome or
-                inject a Fault Simulator preset above.
+              <p className="text-[#525A6B]">
+                [READY] Listening at {baudRate} baud. Connect your board over
+                USB or simulate a common error above.
               </p>
             ) : (
               serialLogs.map((log) => (
                 <div key={log.id} className="flex gap-2.5 break-all">
-                  <span className="shrink-0 text-[#525866]">{log.timestamp}</span>
+                  <span className="shrink-0 text-[#525A6B]">{log.timestamp}</span>
                   <span
                     className={
                       log.level === "error"
-                        ? "text-[#E5534B]"
+                        ? "text-rose-300"
                         : log.level === "warn"
-                          ? "text-[#E2A15F]"
+                          ? "text-[#C4D5F2]"
                           : log.level === "success"
-                            ? "text-[#34D399]"
+                            ? "text-emerald-300"
                             : log.level === "system"
-                              ? "text-[#8E95A2]"
-                              : "text-[#F5F6F8]"
+                              ? "text-[#8D95A5]"
+                              : "text-[#F4F6FA]"
                     }
                   >
                     {log.text}
@@ -665,28 +662,28 @@ export function LiveBenchCopilot() {
           </div>
 
           {serialError && (
-            <p className="mt-2.5 flex items-center gap-2 text-[12px] text-[#8E95A2]">
-              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E2A15F]" />
+            <p className="mt-2.5 flex items-center gap-2 text-[12px] text-[#8D95A5]">
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/70" />
               {serialError}
             </p>
           )}
         </div>
       </div>
 
-      {/* RIGHT COLUMN: Voice / Query Bar, Hairline Diagnostics, Synced Checklist */}
+      {/* RIGHT COLUMN: Plain-English Diagnosis + Setup Checklist */}
       <div className="flex flex-col p-6 lg:p-8">
         <div className="border-b border-white/[0.07] pb-6">
           <div className="mb-3 flex items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-[18px] font-semibold text-[#F5F6F8]">
-                Diagnostics Console
+              <h2 className="font-display text-[18px] font-semibold text-[#F4F6FA]">
+                Live Help
               </h2>
-              <p className="mt-0.5 text-[12.5px] text-[#8E95A2]">
-                Snapshot ({capturedImage ? "attached" : "none"}) ·{" "}
-                <span className="font-mono text-[#F5F6F8]">
-                  {Math.min(25, serialLogs.length)}/25
+              <p className="mt-0.5 text-[12.5px] text-[#8D95A5]">
+                Photo ({capturedImage ? "ready" : "none"}) ·{" "}
+                <span className="font-mono text-[#F4F6FA]">
+                  {Math.min(25, serialLogs.length)}
                 </span>{" "}
-                UART lines
+                serial lines attached
               </p>
             </div>
             <button
@@ -695,9 +692,9 @@ export function LiveBenchCopilot() {
               className="btn-ghost h-8 px-2.5 text-[12px]"
             >
               {autoSpeak ? (
-                <Volume2 className="h-3.5 w-3.5 text-[#E2A15F]" strokeWidth={1.5} />
+                <Volume2 className="h-3.5 w-3.5 text-[#C4D5F2]" strokeWidth={1.6} />
               ) : (
-                <VolumeX className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <VolumeX className="h-3.5 w-3.5" strokeWidth={1.6} />
               )}
               Voice {autoSpeak ? "On" : "Off"}
             </button>
@@ -713,12 +710,12 @@ export function LiveBenchCopilot() {
             <button
               type="button"
               onClick={toggleVoiceInput}
-              className="btn-secondary shrink-0 px-3"
+              className="btn-secondary h-9 shrink-0 px-3"
             >
               {listening ? (
-                <MicOff className="h-3.5 w-3.5 text-[#E5534B]" strokeWidth={1.5} />
+                <MicOff className="h-3.5 w-3.5 text-rose-300" strokeWidth={1.6} />
               ) : (
-                <Mic className="h-3.5 w-3.5 text-[#E2A15F]" strokeWidth={1.5} />
+                <Mic className="h-3.5 w-3.5 text-[#C4D5F2]" strokeWidth={1.6} />
               )}
               {listening ? "Listening" : "Speak"}
             </button>
@@ -726,37 +723,37 @@ export function LiveBenchCopilot() {
               type="text"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask why the board resets or verify a pin reading..."
+              placeholder="Ask why your board restarts or screen stays blank..."
               className="input-field h-9 flex-1 px-3 text-[13px]"
             />
             <button
               type="submit"
               disabled={inspecting}
-              className="btn-primary shrink-0"
+              className="btn-primary h-9 shrink-0 px-4"
             >
               {inspecting ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.6} />
               ) : (
                 <Send className="h-3.5 w-3.5" strokeWidth={1.6} />
               )}
-              Diagnose
+              Ask
             </button>
           </form>
 
           {assistError && (
-            <p className="mt-3 flex items-start gap-2 text-[12.5px] text-[#F5F6F8]">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#E5534B]" />
+            <p className="mt-3 flex items-start gap-2 text-[12.5px] text-[#F4F6FA]">
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-rose-400/90" />
               {assistError}
             </p>
           )}
         </div>
 
-        {/* Hairline Diagnosis Entries (Zero Colored Alert Boxes) */}
+        {/* Plain-English Answers */}
         <div className="border-b border-white/[0.07] py-6">
           {diagnostics.length === 0 ? (
-            <p className="text-[13px] text-[#525866]">
-              No diagnostics logged yet. Inject a fault preset or capture a board
-              snapshot, then run Diagnose.
+            <p className="text-[13px] text-[#525A6B]">
+              No checks run yet. Simulate a problem on the left or snap a photo
+              of your board, then click Ask or Check My Board.
             </p>
           ) : (
             <div className="divide-y divide-white/[0.07]">
@@ -764,58 +761,57 @@ export function LiveBenchCopilot() {
                 <div key={d.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <span className="font-mono text-[11px] text-[#525866]">
-                        {d.createdAt} ·{" "}
-                        {d.hadImage ? "Snapshot + UART" : "UART / Text"}
+                      <span className="font-mono text-[11px] text-[#525A6B]">
+                        {d.createdAt} · {d.hadImage ? "Photo + Serial" : "Serial / Text"}
                       </span>
-                      <p className="mt-0.5 text-[13.5px] font-medium text-[#F5F6F8]">
+                      <p className="mt-0.5 text-[13.5px] font-medium text-[#F4F6FA]">
                         “{d.question}”
                       </p>
                     </div>
 
-                    <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#F5F6F8]">
+                    <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#F4F6FA]">
                       <span
-                        className="h-1.5 w-1.5 rounded-full"
-                        style={{
-                          backgroundColor: d.power_on_safe
-                            ? "#34D399"
-                            : "#E5534B",
-                        }}
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          d.power_on_safe ? "bg-emerald-300/90" : "bg-rose-400/90"
+                        }`}
                       />
-                      {d.power_on_safe ? "Power-On Safe" : "Hold Power"}
+                      {d.power_on_safe ? "Safe to Power On" : "Wait — Fix First"}
                     </span>
                   </div>
 
-                  <div className="flex items-start justify-between gap-3 rounded-lg border border-white/[0.07] bg-[#0C0E12] p-3.5">
-                    <p className="text-[13px] leading-relaxed text-[#F5F6F8]">
+                  <div className="flex items-start justify-between gap-3 rounded-lg border border-white/[0.07] bg-[#0B0D12] p-3.5">
+                    <p className="text-[13px] leading-relaxed text-[#F4F6FA]">
                       {d.spoken_guidance}
                     </p>
                     <button
                       type="button"
                       onClick={() => speakText(d.spoken_guidance)}
                       className="btn-icon shrink-0"
-                      aria-label="Replay spoken guidance"
+                      aria-label="Read answer aloud"
                     >
-                      <Volume2 className="h-3.5 w-3.5 text-[#E2A15F]" strokeWidth={1.5} />
+                      <Volume2 className="h-3.5 w-3.5 text-[#C4D5F2]" strokeWidth={1.6} />
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4 pt-1 md:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 text-[12.5px] sm:grid-cols-2">
                     <div>
-                      <span className="text-[11.5px] font-medium text-[#525866]">
-                        Visual Observations
+                      <span className="text-[11.5px] font-medium text-[#525A6B]">
+                        Photo Check
                       </span>
-                      <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[12.5px] text-[#8E95A2]">
+                      <ul className="mt-1 space-y-1 text-[#8D95A5]">
                         {d.visual_observations.map((obs, i) => (
-                          <li key={i}>{obs}</li>
+                          <li key={i} className="flex items-start gap-2">
+                            <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#C4D5F2]" />
+                            <span>{obs}</span>
+                          </li>
                         ))}
                       </ul>
                     </div>
                     <div>
-                      <span className="text-[11.5px] font-medium text-[#E2A15F]">
-                        UART Root-Cause
+                      <span className="text-[11.5px] font-medium text-[#525A6B]">
+                        Serial Log Finding
                       </span>
-                      <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#8E95A2]">
+                      <p className="mt-1 leading-relaxed text-[#8D95A5]">
                         {d.uart_diagnosis}
                       </p>
                     </div>
@@ -826,18 +822,16 @@ export function LiveBenchCopilot() {
           )}
         </div>
 
-        {/* Synchronized Bring-Up Checklist */}
+        {/* Simple Setup Checklist */}
         <div className="pt-6">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-[13.5px] font-medium text-[#F5F6F8]">
-              Bring-Up Checklist
+            <h3 className="text-[14px] font-semibold text-[#F4F6FA]">
+              Setup Checklist
             </h3>
-            <span className="font-mono text-[11.5px] text-[#8E95A2] tabular">
-              {completedStepIds.length}/{blueprint.bringup_checklist.length}{" "}
-              verified
+            <span className="font-mono text-[11.5px] text-[#8D95A5] tabular">
+              {completedStepIds.length}/{blueprint.bringup_checklist.length} done
             </span>
           </div>
-
           <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
             {blueprint.bringup_checklist
               .slice()
@@ -845,34 +839,34 @@ export function LiveBenchCopilot() {
               .map((step) => {
                 const done = completedStepIds.includes(step.id);
                 return (
-                  <label
+                  <button
                     key={step.id}
-                    className="flex cursor-pointer items-start gap-3 py-3 transition-colors hover:bg-white/[0.015]"
+                    type="button"
+                    onClick={() => toggleStepCompleted(step.id)}
+                    className="flex w-full cursor-pointer items-start gap-3 py-3 text-left transition-colors hover:bg-white/[0.02]"
                   >
-                    <input
-                      type="checkbox"
-                      checked={done}
-                      onChange={() => toggleStepCompleted(step.id)}
-                      className="mt-0.5 h-4 w-4 cursor-pointer accent-[#E2A15F]"
-                    />
-                    <div className="min-w-0">
+                    <span
+                      className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                        done
+                          ? "border-emerald-300/60 bg-emerald-300/15 text-emerald-300"
+                          : "border-white/20"
+                      }`}
+                    >
+                      {done && <Check className="h-3 w-3" strokeWidth={2} />}
+                    </span>
+                    <div className="min-w-0 flex-1">
                       <p
                         className={`text-[13px] font-medium ${
-                          done
-                            ? "text-[#525866] line-through"
-                            : "text-[#F5F6F8]"
+                          done ? "text-[#525A6B] line-through" : "text-[#F4F6FA]"
                         }`}
                       >
-                        <span className="mr-1.5 font-mono text-[11px] text-[#E2A15F]">
-                          {String(step.order).padStart(2, "0")}
-                        </span>
-                        {step.title}
+                        {step.order}. {step.title}
                       </p>
-                      <p className="mt-0.5 text-[12px] text-[#8E95A2]">
-                        {step.expectedResult}
+                      <p className="mt-0.5 text-[12px] text-[#8D95A5]">
+                        {step.instruction}
                       </p>
                     </div>
-                  </label>
+                  </button>
                 );
               })}
           </div>

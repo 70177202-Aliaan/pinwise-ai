@@ -24,7 +24,7 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
       queueMicrotask(() => {
         if (!cancelled) {
           setSvg("");
-          setError("No wiring diagram source returned.");
+          setError("No block diagram text found.");
         }
       });
       return () => {
@@ -42,14 +42,14 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
           securityLevel: "strict",
           fontFamily: "JetBrains Mono, monospace",
           themeVariables: {
-            background: "#060709",
-            primaryColor: "#12151B",
-            primaryTextColor: "#F5F6F8",
-            primaryBorderColor: "#E2A15F",
+            background: "#050608",
+            primaryColor: "#11141C",
+            primaryTextColor: "#F4F6FA",
+            primaryBorderColor: "#C4D5F2",
             lineColor: "#6B7280",
-            secondaryColor: "#0C0E12",
-            tertiaryColor: "#171B23",
-            edgeLabelBackground: "#060709",
+            secondaryColor: "#0B0D12",
+            tertiaryColor: "#151923",
+            edgeLabelBackground: "#050608",
             fontSize: "12px",
           },
         });
@@ -65,7 +65,7 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
           setError(
             err instanceof Error
               ? err.message
-              : "Could not render Mermaid flowchart syntax."
+              : "Could not render block diagram."
           );
         }
       }
@@ -88,11 +88,11 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
 
   if (error) {
     return (
-      <div className="rounded-xl border border-white/[0.08] bg-[#0A0C10] p-4">
+      <div className="rounded-xl border border-white/[0.08] bg-[#0B0D12] p-4">
         <div className="mb-2.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-[12.5px] font-medium text-[#F5F6F8]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#E2A15F]" />
-            Raw block diagram source
+          <div className="flex items-center gap-2 text-[12.5px] font-medium text-[#F4F6FA]">
+            <span className="h-1.5 w-1.5 rounded-full bg-white/70" />
+            Block diagram source
           </div>
           <button
             type="button"
@@ -100,15 +100,14 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
             className="btn-ghost h-7 px-2 text-[11.5px]"
           >
             {copied ? (
-              <Check className="h-3.5 w-3.5 text-[#34D399]" strokeWidth={1.5} />
+              <Check className="h-3.5 w-3.5 text-emerald-300" strokeWidth={1.6} />
             ) : (
-              <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <Copy className="h-3.5 w-3.5" strokeWidth={1.6} />
             )}
-            {copied ? "Copied" : "Copy Source"}
+            {copied ? "Copied" : "Copy"}
           </button>
         </div>
-        <p className="mb-2 text-[12px] text-[#8E95A2]">{error}</p>
-        <pre className="overflow-x-auto rounded-lg border border-white/[0.07] bg-[#060709] p-3 font-mono text-[11.5px] leading-relaxed text-[#E4E7EC]">
+        <pre className="overflow-x-auto rounded-lg border border-white/[0.07] bg-[#050608] p-3 font-mono text-[11.5px] leading-relaxed text-[#E4E7EC]">
           {chart}
         </pre>
       </div>
@@ -116,15 +115,15 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-white/[0.07] bg-[#060709] p-4">
+    <div className="overflow-x-auto rounded-xl border border-white/[0.07] bg-[#050608] p-4">
       {svg ? (
         <div
           className="mermaid-host min-w-[520px]"
           dangerouslySetInnerHTML={{ __html: svg }}
         />
       ) : (
-        <div className="flex h-40 items-center justify-center text-[12.5px] text-[#525866]">
-          Rendering system block diagram...
+        <div className="flex h-36 items-center justify-center text-[12.5px] text-[#525A6B]">
+          Loading flow diagram...
         </div>
       )}
     </div>
