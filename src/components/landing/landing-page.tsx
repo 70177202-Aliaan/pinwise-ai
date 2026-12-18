@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowDown, ArrowRight } from "lucide-react";
@@ -14,10 +14,17 @@ const DroneCircuitScene = dynamic(
   { ssr: false }
 );
 
-function bandOpacity(sp: number, fadeInStart: number, fadeInEnd: number, fadeOutStart: number, fadeOutEnd: number) {
+function bandOpacity(
+  sp: number,
+  fadeInStart: number,
+  fadeInEnd: number,
+  fadeOutStart: number,
+  fadeOutEnd: number
+): number {
   if (sp <= fadeInStart || sp >= fadeOutEnd) return 0;
   if (sp < fadeInEnd) return (sp - fadeInStart) / (fadeInEnd - fadeInStart);
-  if (sp > fadeOutStart) return 1 - (sp - fadeOutStart) / (fadeOutEnd - fadeOutStart);
+  if (sp > fadeOutStart)
+    return 1 - (sp - fadeOutStart) / (fadeOutEnd - fadeOutStart);
   return 1;
 }
 
@@ -66,8 +73,60 @@ const METRICS = [
 export function LandingPage() {
   const stageRef = useRef<HTMLDivElement>(null);
   const scrollProgressRef = useRef(0);
-  const [sp, setSp] = useState(0);
   const [sceneActive, setSceneActive] = useState(true);
+
+  // Direct DOM refs updated inside the single 3D rAF loop (ZERO React re-renders during scroll!)
+  const beat1Ref = useRef<HTMLDivElement>(null);
+  const beat2Ref = useRef<HTMLDivElement>(null);
+  const beat3Ref = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const progressPctRef = useRef<HTMLSpanElement>(null);
+  const scrollHintRef = useRef<HTMLDivElement>(null);
+  const lastPctTextRef = useRef<number>(-1);
+
+  const handleFrameProgress = useCallback((sp: number) => {
+    const b1 = sp < 0.22 ? 1 : Math.max(0, 1 - (sp - 0.22) / 0.1);
+    const b2 = bandOpacity(sp, 0.28, 0.37, 0.57, 0.65);
+    const b3 = bandOpacity(sp, 0.64, 0.73, 0.94, 1.02);
+
+    const el1 = beat1Ref.current;
+    if (el1) {
+      el1.style.opacity = b1.toFixed(3);
+      el1.style.transform = `translate3d(0, ${(sp * -36).toFixed(2)}px, 0)`;
+      el1.style.pointerEvents = b1 > 0.15 ? "auto" : "none";
+    }
+
+    const el2 = beat2Ref.current;
+    if (el2) {
+      el2.style.opacity = b2.toFixed(3);
+      el2.style.transform = `translate3d(0, ${((1 - b2) * 16).toFixed(2)}px, 0)`;
+    }
+
+    const el3 = beat3Ref.current;
+    if (el3) {
+      el3.style.opacity = b3.toFixed(3);
+      el3.style.transform = `translate3d(0, ${((1 - b3) * 16).toFixed(2)}px, 0)`;
+    }
+
+    const bar = progressBarRef.current;
+    if (bar) {
+      bar.style.transform = `scaleX(${sp.toFixed(4)})`;
+    }
+
+    const pct = Math.round(sp * 100);
+    if (pct !== lastPctTextRef.current) {
+      lastPctTextRef.current = pct;
+      const pctEl = progressPctRef.current;
+      if (pctEl) {
+        pctEl.textContent = `${String(pct).padStart(2, "0")}%`;
+      }
+    }
+
+    const hint = scrollHintRef.current;
+    if (hint) {
+      hint.style.opacity = sp < 0.08 ? "1" : "0";
+    }
+  }, []);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -81,43 +140,40 @@ export function LandingPage() {
     );
     io.observe(stage);
 
-    let ticking = false;
-    const updateScroll = () => {
-      ticking = false;
+    // Cache layout metrics on mount/resize to avoid forced synchronous reflow on every scroll tick
+    let stageTop = 0;
+    let maxTravel = 1;
+
+    const measure = () => {
       const rect = stage.getBoundingClientRect();
-      const maxTravel = Math.max(1, stage.offsetHeight - window.innerHeight);
-      const raw = Math.max(0, Math.min(1, -rect.top / maxTravel));
+      stageTop = rect.top + window.scrollY;
+      maxTravel = Math.max(1, stage.offsetHeight - window.innerHeight);
+      const raw = Math.max(0, Math.min(1, (window.scrollY - stageTop) / maxTravel));
       scrollProgressRef.current = raw;
-      setSp(raw);
     };
 
     const onScroll = () => {
-      if (!ticking) {
-        ticking = true;
-        window.requestAnimationFrame(updateScroll);
-      }
+      const raw = (window.scrollY - stageTop) / maxTravel;
+      scrollProgressRef.current = raw < 0 ? 0 : raw > 1 ? 1 : raw;
     };
 
-    updateScroll();
+    measure();
+    handleFrameProgress(scrollProgressRef.current);
+
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    window.addEventListener("resize", measure, { passive: true });
 
     return () => {
       io.disconnect();
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("resize", measure);
     };
-  }, []);
-
-  // 3 clean editorial beats synced to drone path
-  const beat1Opacity = sp < 0.22 ? 1 : Math.max(0, 1 - (sp - 0.22) / 0.1);
-  const beat2Opacity = bandOpacity(sp, 0.28, 0.37, 0.57, 0.65);
-  const beat3Opacity = bandOpacity(sp, 0.64, 0.73, 0.94, 1.02);
+  }, [handleFrameProgress]);
 
   return (
     <div className="min-h-screen bg-[#07080A] text-[#F4F6F9]">
-      {/* Minimal Sticky Top Navigation */}
-      <header className="fixed inset-x-0 top-0 z-50 h-14 border-b border-white/[0.06] bg-[#07080A]/75 backdrop-blur-md">
+      {/* Minimal Sticky Top Navigation (GPU promoted, no expensive full-canvas blur readback) */}
+      <header className="fixed inset-x-0 top-0 z-50 h-14 border-b border-white/[0.06] bg-[#07080A]/92 [transform:translateZ(0)]">
         <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-6">
           <Link href="/" className="flex items-center">
             <BrandLogo size={24} className="text-[#F4F6F9]" />
@@ -157,10 +213,14 @@ export function LandingPage() {
         ref={stageRef}
         className="relative h-[360vh] w-full"
       >
-        <div className="sticky top-0 h-screen w-full overflow-hidden bg-[#07080A]">
+        <div
+          className="sticky top-0 h-screen w-full overflow-hidden bg-[#07080A]"
+          style={{ contain: "layout style paint" }}
+        >
           <DroneCircuitScene
             scrollProgressRef={scrollProgressRef}
             active={sceneActive}
+            onFrameProgress={handleFrameProgress}
           />
 
           {/* Subtle directional vignette strictly for typography contrast */}
@@ -174,12 +234,9 @@ export function LandingPage() {
 
           {/* BEAT 1 (0.00 - 0.30): Unobstructed Hero */}
           <div
-            className="absolute inset-0 flex items-center"
-            style={{
-              opacity: beat1Opacity,
-              transform: `translateY(${sp * -36}px)`,
-              pointerEvents: beat1Opacity > 0.15 ? "auto" : "none",
-            }}
+            ref={beat1Ref}
+            className="absolute inset-0 flex items-center will-change-[transform,opacity]"
+            style={{ opacity: 1, transform: "translate3d(0, 0, 0)" }}
           >
             <div className="mx-auto w-full max-w-7xl px-6">
               <div className="max-w-2xl">
@@ -208,11 +265,9 @@ export function LandingPage() {
 
           {/* BEAT 2 (0.30 - 0.65): Low Drone Flyover — Minimal Left Callout */}
           <div
-            className="pointer-events-none absolute inset-0 flex items-center"
-            style={{
-              opacity: beat2Opacity,
-              transform: `translateY(${(1 - beat2Opacity) * 16}px)`,
-            }}
+            ref={beat2Ref}
+            className="pointer-events-none absolute inset-0 flex items-center will-change-[transform,opacity]"
+            style={{ opacity: 0, transform: "translate3d(0, 16px, 0)" }}
           >
             <div className="mx-auto w-full max-w-7xl px-6">
               <div className="max-w-md border-l border-[#00D4FF]/60 pl-5">
@@ -232,11 +287,9 @@ export function LandingPage() {
 
           {/* BEAT 3 (0.65 - 1.00): Orbit Close-Up — Minimal Right Callout */}
           <div
-            className="pointer-events-none absolute inset-0 flex items-center"
-            style={{
-              opacity: beat3Opacity,
-              transform: `translateY(${(1 - beat3Opacity) * 16}px)`,
-            }}
+            ref={beat3Ref}
+            className="pointer-events-none absolute inset-0 flex items-center will-change-[transform,opacity]"
+            style={{ opacity: 0, transform: "translate3d(0, 16px, 0)" }}
           >
             <div className="mx-auto flex w-full max-w-7xl justify-end px-6">
               <div className="max-w-md border-l border-[#00D4FF]/60 pl-5">
@@ -254,24 +307,29 @@ export function LandingPage() {
             </div>
           </div>
 
-          {/* Bottom scroll cue & minimal hairline progress bar */}
+          {/* Bottom scroll cue & GPU-composited scaleX hairline progress bar */}
           <div className="pointer-events-none absolute inset-x-0 bottom-7 z-10">
             <div className="mx-auto flex max-w-7xl items-center justify-between px-6">
               <div className="flex items-center gap-3">
                 <div className="h-[2px] w-28 overflow-hidden bg-white/10">
                   <div
-                    className="h-full bg-[#00D4FF]"
-                    style={{ width: `${Math.round(sp * 100)}%` }}
+                    ref={progressBarRef}
+                    className="h-full w-full origin-left bg-[#00D4FF] will-change-transform"
+                    style={{ transform: "scaleX(0)" }}
                   />
                 </div>
-                <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#868E9C] tabular">
-                  {String(Math.round(sp * 100)).padStart(2, "0")}%
+                <span
+                  ref={progressPctRef}
+                  className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#868E9C] tabular"
+                >
+                  00%
                 </span>
               </div>
 
               <div
-                className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[#868E9C] transition-opacity"
-                style={{ opacity: sp < 0.08 ? 1 : 0 }}
+                ref={scrollHintRef}
+                className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[#868E9C] transition-opacity duration-200"
+                style={{ opacity: 1 }}
               >
                 <span>Scroll to fly through</span>
                 <ArrowDown className="h-3.5 w-3.5 text-[#00D4FF]" />

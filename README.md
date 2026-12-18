@@ -10,6 +10,7 @@
 
 <br />
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-pinwise--ai.vercel.app-00D4FF?style=flat-square&logo=vercel&logoColor=07080A)](https://pinwise-ai.vercel.app/)
 [![Next.js](https://img.shields.io/badge/Next.js-16.5-07080A?style=flat-square&logo=nextdotjs&logoColor=F4F6F9)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19-07080A?style=flat-square&logo=react&logoColor=00D4FF)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-07080A?style=flat-square&logo=typescript&logoColor=00D4FF)](https://www.typescriptlang.org/)
@@ -20,7 +21,7 @@
 
 <br />
 
-[**Explore Architecture**](#-system-architecture) · [**Studio Modules**](#-studio-workspaces) · [**32-Part 3D Library**](#-32-part-procedural-3d-library) · [**Zero-Cost API Design**](#-zero-cost--api-safety-architecture) · [**Deploy on Vercel**](#-quick-start--vercel-deployment)
+[**🚀 Live App**](https://pinwise-ai.vercel.app/) · [**Explore Architecture**](#-system-architecture) · [**Studio Modules**](#-studio-workspaces) · [**32-Part 3D Library**](#-32-part-procedural-3d-library) · [**Zero-Cost API Design**](#-zero-cost--api-safety-architecture) · [**Deploy on Vercel**](#-quick-start--vercel-deployment)
 
 </div>
 
@@ -31,12 +32,12 @@
 | Field | Details |
 | :--- | :--- |
 | **Project Title** | **PinWise** — Two-Role Robotics & Embedded Systems Lab Assistant Platform |
-| **Developer** | **Aliaan** (`Aliaan-70177202`) |
+| **Developer** | **Aliaan Shams** |
 | **SAP / Roll ID** | `70177202` |
 | **Contact Email** | `70177202@student.uol.edu.pk` |
 | **GitHub Profile** | [github.com/70177202-Aliaan](https://github.com/70177202-Aliaan) |
 | **Repository URL** | [github.com/70177202-Aliaan/pinwise-ai](https://github.com/70177202-Aliaan/pinwise-ai) |
-| **Live Deployed Link** | <!-- Paste your deployed Vercel URL here --> |
+| **Live Deployed Link** | [**https://pinwise-ai.vercel.app/**](https://pinwise-ai.vercel.app/) |
 | **Supported MCUs** | `ESP32` · `STM32` · `Arduino Uno` · `Raspberry Pi Pico` |
 | **Core Tech Stack** | `Next.js 16 (App Router)` · `React 19` · `TypeScript` · `Tailwind CSS v4` · `Three.js` · `Mermaid` · `Zod` · `@google/genai` |
 | **Status** | Production-ready (`0` TypeScript / ESLint / Build errors) |
@@ -204,5 +205,4 @@ GEMINI_FALLBACK_MODEL=gemini-2.5-flash-lite
 
 1. Go to [vercel.com/new](https://vercel.com/new) and import `70177202-Aliaan/pinwise-ai`.
 2. Add your environment variables (`GEMINI_API_KEY`, `GEMINI_ARCHITECT_MODEL`, `GEMINI_LIVE_MODEL`, `GEMINI_FALLBACK_MODEL`) under **Project Settings → Environment Variables**.
-3. Click **Deploy** — Next.js App Router builds cleanly out of the box.
-4. Copy your deployed Vercel URL and paste it into the **Live Deployed Link** row at the top of this README.
+3. Click **Deploy** — Next.js App Router builds cleanly out of the box (Live deployment: [https://pinwise-ai.vercel.app/](https://pinwise-ai.vercel.app/)).

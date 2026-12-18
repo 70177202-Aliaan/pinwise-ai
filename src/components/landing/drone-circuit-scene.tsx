@@ -14,6 +14,7 @@ import {
 interface DroneCircuitSceneProps {
   scrollProgressRef: React.MutableRefObject<number>;
   active: boolean;
+  onFrameProgress?: (smoothedProgress: number) => void;
 }
 
 interface PulseRunner {
@@ -27,26 +28,29 @@ function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = clamp01((x - edge0) / (edge1 - edge0));
-  return t * t * (3 - 2 * t);
-}
-
 /**
- * Unobstructed 3D Embedded & Robotics World with scroll-driven drone camera choreography.
- * Single rAF loop, dpr <= 1.5, RoomEnvironment PBR reflections, auto-paused when offscreen/hidden.
+ * Ultra-smooth 3D Embedded & Robotics World with Catmull-Rom spline drone camera path.
+ * - Single rAF loop with frame-rate-independent exponential damping (60/90/120/144Hz smooth)
+ * - Zero React re-renders during scroll (syncs overlays directly via onFrameProgress)
+ * - Capped DPR (<= 1.25), stencil disabled, zero per-frame allocations, auto-paused offscreen/hidden
  */
 export function DroneCircuitScene({
   scrollProgressRef,
   active,
+  onFrameProgress,
 }: DroneCircuitSceneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const activeRef = useRef(active);
+  const onFrameProgressRef = useRef(onFrameProgress);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
 
   useEffect(() => {
     activeRef.current = active;
   }, [active]);
+
+  useEffect(() => {
+    onFrameProgressRef.current = onFrameProgress;
+  }, [onFrameProgress]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -57,6 +61,8 @@ export function DroneCircuitScene({
       renderer = new THREE.WebGLRenderer({
         antialias: true,
         alpha: false,
+        stencil: false,
+        preserveDrawingBuffer: false,
         powerPreference: "high-performance",
       });
     } catch {
@@ -64,11 +70,13 @@ export function DroneCircuitScene({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.style.display = "block";
+    renderer.domElement.style.transform = "translateZ(0)";
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -79,10 +87,8 @@ export function DroneCircuitScene({
       36,
       Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
       0.1,
-      80
+      70
     );
-    camera.position.set(6.4, 5.2, 7.6);
-    camera.lookAt(0.4, 0.35, 0.1);
 
     // Studio metallic reflections via RoomEnvironment (zero external HDRI)
     const pmrem = new THREE.PMREMGenerator(renderer);
@@ -92,7 +98,7 @@ export function DroneCircuitScene({
     roomEnv.dispose();
     pmrem.dispose();
 
-    // Precision architectural lighting
+    // Precision architectural studio lighting
     scene.add(new THREE.HemisphereLight(0xdce8f8, 0x0b0e14, 0.72));
     const keyLight = new THREE.DirectionalLight(0xf4f8ff, 2.1);
     keyLight.position.set(5.5, 9.0, 5.0);
@@ -102,7 +108,7 @@ export function DroneCircuitScene({
     cyanRim.position.set(-6.0, 4.2, -5.0);
     scene.add(cyanRim);
 
-    const copperFill = new THREE.PointLight(0xd98a4e, 1.6, 16);
+    const copperFill = new THREE.PointLight(0xd98a4e, 1.5, 16);
     copperFill.position.set(3.2, 2.4, -2.6);
     scene.add(copperFill);
 
@@ -110,7 +116,7 @@ export function DroneCircuitScene({
     const world = new THREE.Group();
     scene.add(world);
 
-    // Dark wafer plane
+    // Dark anodized wafer plane
     const waferTex = createEsdMatTexture();
     const waferMat = new THREE.MeshStandardMaterial({
       map: waferTex,
@@ -122,7 +128,7 @@ export function DroneCircuitScene({
     wafer.position.y = -0.02;
     world.add(wafer);
 
-    // Architectural machined PCB mother-carrier deck beneath the ESP32
+    // Machined PCB mother-carrier deck
     const carrier = new THREE.Mesh(
       createBeveledBox(8.6, 0.12, 6.2, 0.04),
       new THREE.MeshStandardMaterial({
@@ -134,7 +140,6 @@ export function DroneCircuitScene({
     carrier.position.set(0.5, 0.04, 0.05);
     world.add(carrier);
 
-    // Recessed copper & cyan carrier border rails
     const railMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
     const borderTop = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.014, 0.03), railMat);
     borderTop.position.set(0.5, 0.105, -2.85);
@@ -150,7 +155,7 @@ export function DroneCircuitScene({
     }
     world.add(mcu.group);
 
-    // === 2. MINI ROVER CHASSIS + ULTRASONIC TURRET (Servo Gimbal + HC-SR04) ===
+    // === 2. MINI ROVER CHASSIS + ULTRASONIC TURRET ===
     const rover = new THREE.Group();
     rover.position.set(3.0, 0.1, -0.55);
     rover.rotation.y = -0.45;
@@ -163,9 +168,8 @@ export function DroneCircuitScene({
     chassis.position.y = 0.28;
     rover.add(chassis);
 
-    // Twin anodized drive wheels
-    const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.26, 24);
-    const rimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.28, 16);
+    const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.26, 20);
+    const rimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.28, 14);
     for (const [wx, wz] of [[-1.24, 0.55], [1.24, 0.55], [-1.24, -0.55], [1.24, -0.55]]) {
       const tire = new THREE.Mesh(wheelGeo, mats.plasticDark);
       tire.rotation.z = Math.PI / 2;
@@ -176,13 +180,12 @@ export function DroneCircuitScene({
       rover.add(tire, hub);
     }
 
-    // Servo gimbal + Ultrasonic sensor turret mounted on rover deck
     const turretPivot = new THREE.Group();
     turretPivot.position.set(0, 0.38, 0.35);
     rover.add(turretPivot);
 
     const gimbalPost = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.2, 0.26, 0.34, 18),
+      new THREE.CylinderGeometry(0.2, 0.26, 0.34, 16),
       mats.steel
     );
     gimbalPost.position.y = 0.16;
@@ -235,7 +238,7 @@ export function DroneCircuitScene({
     busInst.instanceMatrix.needsUpdate = true;
     world.add(busInst);
 
-    // === 6. RECESSED PCB TRACE LINES + ANIMATED CYAN/COPPER SIGNAL PULSES ===
+    // === 6. RECESSED PCB TRACE LINES + ANIMATED CYAN/COPPER PULSES ===
     const traceDefs: { pts: THREE.Vector3[]; color: number; speed: number; phase: number }[] = [
       {
         pts: [
@@ -306,22 +309,38 @@ export function DroneCircuitScene({
     ];
 
     const pulses: PulseRunner[] = [];
-    const pulseGeo = new THREE.SphereGeometry(0.055, 10, 10);
+    const pulseGeo = new THREE.SphereGeometry(0.055, 8, 8);
+    const cyanTraceMat = new THREE.MeshStandardMaterial({
+      color: 0x00d4ff,
+      emissive: 0x00d4ff,
+      emissiveIntensity: 0.34,
+      roughness: 0.35,
+      metalness: 0.65,
+    });
+    const copperTraceMat = new THREE.MeshStandardMaterial({
+      color: 0xd98a4e,
+      emissive: 0xd98a4e,
+      emissiveIntensity: 0.3,
+      roughness: 0.35,
+      metalness: 0.65,
+    });
+    const cyanPulseMat = new THREE.MeshBasicMaterial({ color: 0x00d4ff });
+    const copperPulseMat = new THREE.MeshBasicMaterial({ color: 0xd98a4e });
 
     for (const def of traceDefs) {
       const curve = new THREE.CatmullRomCurve3(def.pts, false, "catmullrom", 0.25);
-      const tubeGeo = new THREE.TubeGeometry(curve, 36, 0.022, 6, false);
-      const tubeMat = new THREE.MeshStandardMaterial({
-        color: def.color,
-        emissive: def.color,
-        emissiveIntensity: 0.32,
-        roughness: 0.35,
-        metalness: 0.65,
-      });
-      world.add(new THREE.Mesh(tubeGeo, tubeMat));
+      const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.022, 5, false);
+      world.add(
+        new THREE.Mesh(
+          tubeGeo,
+          def.color === 0x00d4ff ? cyanTraceMat : copperTraceMat
+        )
+      );
 
-      const pulseMat = new THREE.MeshBasicMaterial({ color: def.color });
-      const pulseMesh = new THREE.Mesh(pulseGeo, pulseMat);
+      const pulseMesh = new THREE.Mesh(
+        pulseGeo,
+        def.color === 0x00d4ff ? cyanPulseMat : copperPulseMat
+      );
       world.add(pulseMesh);
       pulses.push({
         mesh: pulseMesh,
@@ -331,7 +350,33 @@ export function DroneCircuitScene({
       });
     }
 
-    // Subtle mouse parallax (damped)
+    // Continuous C2-smooth Catmull-Rom drone flight splines (no jerky piecewise joints)
+    const cameraSpline = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(6.2, 5.1, 7.6),   // Beat 1: High establishing shot
+        new THREE.Vector3(3.3, 2.75, 4.7),  // Swooping down over ESP32
+        new THREE.Vector3(-2.1, 1.65, 3.6), // Beat 2: Low drone flyover across pins & OLED
+        new THREE.Vector3(-0.6, 2.0, -2.2), // Smooth arc behind carrier
+        new THREE.Vector3(2.9, 2.05, -3.4), // Beat 3: Orbit close-up on rover & OLED
+      ],
+      false,
+      "centripetal",
+      0.5
+    );
+
+    const targetSpline = new THREE.CatmullRomCurve3(
+      [
+        new THREE.Vector3(0.45, 0.35, 0.15),
+        new THREE.Vector3(0.25, 0.28, -0.05),
+        new THREE.Vector3(0.6, 0.38, -0.2),
+        new THREE.Vector3(0.45, 0.4, 0.1),
+        new THREE.Vector3(0.35, 0.42, 0.35),
+      ],
+      false,
+      "centripetal",
+      0.5
+    );
+
     const pointer = { tx: 0, ty: 0, sx: 0, sy: 0 };
     const onPointerMove = (e: PointerEvent) => {
       pointer.tx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
@@ -339,36 +384,36 @@ export function DroneCircuitScene({
     };
     window.addEventListener("pointermove", onPointerMove, { passive: true });
 
+    let lastW = container.clientWidth;
+    let lastH = container.clientHeight;
     const onResize = () => {
       if (!container) return;
       const w = Math.max(1, container.clientWidth);
       const h = Math.max(1, container.clientHeight);
+      if (w === lastW && h === lastH) return;
+      lastW = w;
+      lastH = h;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
-    window.addEventListener("resize", onResize);
+    window.addEventListener("resize", onResize, { passive: true });
 
-    // Camera waypoint vectors (reused every frame to prevent GC churn)
-    const p0 = new THREE.Vector3(6.2, 5.1, 7.6);
-    const p1 = new THREE.Vector3(3.4, 2.9, 4.9);
-    const p2 = new THREE.Vector3(-2.15, 1.65, 3.65);
-    const p3 = new THREE.Vector3(2.8, 2.05, -3.45);
+    // Pre-allocated vectors (zero per-frame allocations)
+    const camPos = new THREE.Vector3();
+    const camTarget = new THREE.Vector3();
 
-    const t0 = new THREE.Vector3(0.45, 0.35, 0.15);
-    const t1 = new THREE.Vector3(0.25, 0.28, -0.05);
-    const t2 = new THREE.Vector3(0.65, 0.38, -0.2);
-    const t3 = new THREE.Vector3(0.35, 0.42, 0.35);
-
-    const camPos = new THREE.Vector3().copy(p0);
-    const camTarget = new THREE.Vector3().copy(t0);
-    const curPos = new THREE.Vector3().copy(p0);
-    const curTarget = new THREE.Vector3().copy(t0);
-
-    let smoothedScroll = scrollProgressRef.current;
+    let smoothedScroll = clamp01(scrollProgressRef.current);
     let elapsed = 0;
     let lastNow = performance.now();
     let rafId = 0;
+
+    // Paint initial frame immediately
+    cameraSpline.getPoint(smoothedScroll, camPos);
+    targetSpline.getPoint(smoothedScroll, camTarget);
+    camera.position.copy(camPos);
+    camera.lookAt(camTarget);
+    onFrameProgressRef.current?.(smoothedScroll);
 
     const animate = (now: number) => {
       rafId = requestAnimationFrame(animate);
@@ -381,38 +426,39 @@ export function DroneCircuitScene({
       lastNow = now;
       elapsed += dt;
 
-      // Damped scroll interpolation
+      // Frame-rate-independent exponential smoothing (butter smooth at 60/120/144Hz)
       const targetSp = clamp01(scrollProgressRef.current);
-      smoothedScroll += (targetSp - smoothedScroll) * Math.min(1, dt * 6.5);
+      const scrollAlpha = 1 - Math.exp(-8.5 * dt);
+      const diff = targetSp - smoothedScroll;
+      smoothedScroll = Math.abs(diff) < 0.00015 ? targetSp : smoothedScroll + diff * scrollAlpha;
 
-      pointer.sx += (pointer.tx - pointer.sx) * Math.min(1, dt * 4.5);
-      pointer.sy += (pointer.ty - pointer.sy) * Math.min(1, dt * 4.5);
+      const ptrAlpha = 1 - Math.exp(-5.5 * dt);
+      pointer.sx += (pointer.tx - pointer.sx) * ptrAlpha;
+      pointer.sy += (pointer.ty - pointer.sy) * ptrAlpha;
 
-      // 3-beat piecewise drone path
-      const s1 = smoothstep(0.0, 0.34, smoothedScroll);
-      const s2 = smoothstep(0.32, 0.68, smoothedScroll);
-      const s3 = smoothstep(0.66, 1.0, smoothedScroll);
+      // Sample continuous C2 drone spline (getPoint is O(1) vs getPointAt arc-length search!)
+      const u = clamp01(smoothedScroll);
+      cameraSpline.getPoint(u, camPos);
+      targetSpline.getPoint(u, camTarget);
 
-      camPos.copy(p0).lerp(p1, s1).lerp(p2, s2).lerp(p3, s3);
-      camTarget.copy(t0).lerp(t1, s1).lerp(t2, s2).lerp(t3, s3);
+      // Subtle alive camera drift + pointer parallax
+      camPos.x += pointer.sx * 0.32 + Math.sin(elapsed * 0.45) * 0.11;
+      camPos.y += -pointer.sy * 0.18 + Math.cos(elapsed * 0.35) * 0.06;
 
-      // Subtle breathing + pointer parallax
-      camPos.x += pointer.sx * 0.36 + Math.sin(elapsed * 0.45) * 0.14;
-      camPos.y += -pointer.sy * 0.2 + Math.cos(elapsed * 0.35) * 0.08;
+      camera.position.copy(camPos);
+      camera.lookAt(camTarget);
 
-      curPos.lerp(camPos, Math.min(1, dt * 7));
-      curTarget.lerp(camTarget, Math.min(1, dt * 7));
-
-      camera.position.copy(curPos);
-      camera.lookAt(curTarget);
+      // Sync Beat 1 / 2 / 3 overlays & progress bar in exact frame lockstep (0 React re-renders)
+      onFrameProgressRef.current?.(u);
 
       // Ultrasonic turret gentle scanning sweep
       turretPivot.rotation.y = Math.sin(elapsed * 0.9) * 0.48;
 
-      // Signal pulses along recessed traces (always clamped to [0, 1))
-      for (const p of pulses) {
-        const u = (((elapsed * p.speed + p.phase) % 1) + 1) % 1;
-        p.curve.getPointAt(u, p.mesh.position);
+      // Signal pulses along recessed traces (fast O(1) getPoint, wrapped safely in [0, 1))
+      for (let i = 0; i < pulses.length; i++) {
+        const p = pulses[i];
+        const pu = (((elapsed * p.speed + p.phase) % 1) + 1) % 1;
+        p.curve.getPoint(pu, p.mesh.position);
       }
 
       renderer.render(scene, camera);
@@ -428,6 +474,10 @@ export function DroneCircuitScene({
       waferTex.dispose();
       waferMat.dispose();
       pulseGeo.dispose();
+      cyanTraceMat.dispose();
+      copperTraceMat.dispose();
+      cyanPulseMat.dispose();
+      copperPulseMat.dispose();
       disposeObject3D(world, mats);
       mats.dispose();
       renderer.dispose();
@@ -451,5 +501,11 @@ export function DroneCircuitScene({
     );
   }
 
-  return <div ref={containerRef} className="absolute inset-0 h-full w-full" />;
+  return (
+    <div
+      ref={containerRef}
+      className="absolute inset-0 h-full w-full"
+      style={{ contain: "strict" }}
+    />
+  );
 }
