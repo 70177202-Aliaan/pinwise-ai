@@ -1,4 +1,4 @@
-import { Type, type Schema } from "@google/genai";
+import { GoogleGenAI, Type, type Schema } from "@google/genai";
 import { NextResponse } from "next/server";
 import {
   BenchAssistRequestSchema,
@@ -6,6 +6,8 @@ import {
 } from "@/lib/schemas";
 import {
   collectApiKeys,
+  formatHumanGeminiError,
+  GeminiFallbackError,
   generateStructuredJson,
 } from "@/lib/gemini-server";
 
@@ -72,8 +74,16 @@ export async function POST(request: Request) {
     const { question, imageBase64, imageMimeType, uartLogs, blueprintSummary } =
       parsed.data;
 
-    const primaryModel = process.env.GEMINI_LIVE_MODEL || "gemini-2.5-flash";
-    const fallbackModel = process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
+    const models = Array.from(
+      new Set(
+        [
+          process.env.GEMINI_LIVE_MODEL || "gemini-4-hydrogen",
+          "gemini-3.8-flash",
+          "gemini-3.6-flash",
+          process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite",
+        ].filter(Boolean)
+      )
+    );
 
     const recentLogs = uartLogs.slice(-25);
     const contextBlocks: string[] = [
@@ -118,12 +128,13 @@ export async function POST(request: Request) {
 
     const { text, modelUsed, usedFallback } = await generateStructuredJson({
       keys,
-      primaryModel,
-      fallbackModel,
+      models,
+      createClient: (apiKey) => new GoogleGenAI({ apiKey }),
       systemInstruction: SYSTEM_INSTRUCTION,
       responseSchema: BENCH_GEMINI_SCHEMA,
       parts,
       temperature: 0.25,
+      contextLabel: "Live Bench Co-Pilot analysis",
     });
 
     let jsonPayload: unknown;
@@ -147,12 +158,20 @@ export async function POST(request: Request) {
     return NextResponse.json({
       diagnostic: validated.data,
       model: modelUsed,
+      model_used: modelUsed,
       usedFallback,
     });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Unexpected error running Live Bench Co-Pilot.";
-    const status = message.toLowerCase().includes("quota") ? 429 : 500;
+    if (err instanceof GeminiFallbackError) {
+      return NextResponse.json(
+        { error: err.message },
+        { status: err.httpStatus }
+      );
+    }
+    const { message, status } = formatHumanGeminiError(
+      err,
+      "Live Bench Co-Pilot analysis"
+    );
     return NextResponse.json({ error: message }, { status });
   }
 }
